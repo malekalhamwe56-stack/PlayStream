@@ -55,6 +55,7 @@ final class StreamingEngine {
     /// codec carried the picture.
     private var currentRoute: ConsoleRoute = .unknown
     private var currentCodecLabel: String?
+    private var syncsVideoToAudio = true
 
     init(
         transport: StreamEngineProviding = AppServices.live.streamEngine,
@@ -118,7 +119,7 @@ final class StreamingEngine {
         let session: StreamSession
         var timeout: TimeInterval = 0
         stateLock.sync {
-            timeout = policy.connectTimeout
+            timeout = max(policy.connectTimeout, transport.minimumConnectTimeout)
         }
 
         do {
@@ -129,13 +130,27 @@ final class StreamingEngine {
                 timeout: timeout
             )
         } catch {
-            report(.failed(Self.message(for: error)))
+            // Leaving the player cancels the attempt, which is not a failure.
+            if !stateLock.sync(execute: { isStopping }) {
+                report(.failed(Self.message(for: error)))
+            }
+            return
+        }
+
+        // The player may have been closed while the console was answering.
+        if stateLock.sync(execute: { isStopping }) {
+            transport.stop()
             return
         }
 
         stateLock.sync {
             reconnectAttempts = 0
+            syncsVideoToAudio = session.descriptor.syncsVideoToAudio
         }
+
+        // A new session sends its parameter sets again, and a decoder left over
+        // from the last one may no longer be usable.
+        decoder.invalidate()
 
         do {
             let playbackFormat = try audioDecoder.prepare(session.descriptor.audioFormat)
@@ -157,11 +172,15 @@ final class StreamingEngine {
             do {
                 for try await sample in session.samples {
                     guard let self else { return }
-                    if Task.isCancelled { break }
+                    if Task.isCancelled { return }
                     self.handle(sample, codec: codec, framing: framing)
+                    // `.ended` has already asked for a reconnect.
+                    if case .ended = sample { return }
                 }
+                if Task.isCancelled { return }
                 self?.finish(reason: "The console stopped sending video.")
             } catch {
+                if Task.isCancelled { return }
                 self?.finish(reason: Self.message(for: error))
             }
         }
@@ -228,6 +247,8 @@ final class StreamingEngine {
         reconnectTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             guard let self, !Task.isCancelled else { return }
+            // `start` cancels any pending reconnect, which must not be this one.
+            self.reconnectTask = nil
             await self.start(console: console, quality: quality)
         }
     }
@@ -276,10 +297,14 @@ final class StreamingEngine {
     }
 
     func stop() {
+        stateLock.sync {
+            isStopping = true
+        }
         task?.cancel()
         task = nil
         reconnectTask?.cancel()
         reconnectTask = nil
+        transport.stop()
         decoder.invalidate()
         audioDecoder.invalidate()
         audioOutput.stop()
@@ -394,7 +419,7 @@ final class StreamingEngine {
             recordBytes(unit.data.count)
             guard !isPausedNow else { return }
             guard let buffer = try? audioDecoder.decode(unit) else { return }
-            try? audioOutput.play(buffer)
+            audioOutput.play(buffer)
 
         case .statistics(let statistics):
             stateLock.sync {
@@ -421,7 +446,9 @@ final class StreamingEngine {
     private func present(_ frame: VideoDecoder.DecodedFrame) {
         let seconds = CMTimeGetSeconds(frame.presentationTime)
         let videoTime = seconds.isFinite ? seconds : 0
-        let decision = sync.decision(videoTime: videoTime, audioTime: audioOutput.currentTime)
+        let decision = stateLock.sync(execute: { syncsVideoToAudio })
+            ? sync.decision(videoTime: videoTime, audioTime: audioOutput.currentTime)
+            : .present
 
         guard decision == .present, !isPausedNow else {
             stateLock.sync {

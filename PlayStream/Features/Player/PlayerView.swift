@@ -412,6 +412,15 @@ struct PlayerView: View {
             Spacer()
 
             GlassCircleButton(
+                systemImage: "house.fill",
+                accessibilityLabel: "PS button"
+            ) {
+                model.pressPSButton()
+            }
+            .disabled(!model.canControl)
+            .opacity(model.canControl ? 1 : 0.4)
+
+            GlassCircleButton(
                 systemImage: model.phase == .paused ? "play.fill" : "pause.fill",
                 accessibilityLabel: model.phase == .paused ? "Resume" : "Pause"
             ) {

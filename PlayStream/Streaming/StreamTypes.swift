@@ -100,6 +100,9 @@ struct StreamSessionDescriptor: Equatable {
     var videoCodec: VideoCodec
     var videoFraming: VideoFraming
     var audioFormat: AudioStreamFormat
+    /// False for a live stream whose video and audio share no clock: each frame
+    /// is then shown as it arrives.
+    var syncsVideoToAudio: Bool = true
 }
 
 struct StreamSession {
@@ -178,6 +181,23 @@ protocol StreamEngineProviding {
     var qualityOptions: StreamQualityOptions { get }
 
     func start(console: ConsoleProfile, quality: StreamQualitySettings) async throws -> StreamSession
+
+    /// Ends the running session, if there is one.
+    func stop()
+
+    /// The shortest time worth waiting for this engine to open a session.
+    var minimumConnectTimeout: TimeInterval { get }
+
+    /// Asks a console in rest mode to wake up. False when nothing was sent.
+    func wake(console: ConsoleProfile) -> Bool
+}
+
+extension StreamEngineProviding {
+    func stop() {}
+
+    var minimumConnectTimeout: TimeInterval { 0 }
+
+    func wake(console: ConsoleProfile) -> Bool { false }
 }
 
 /// The engine this build ships with: none.

@@ -339,3 +339,31 @@ struct PairingFlowTests {
         #expect(secrets.storage.isEmpty)
     }
 }
+
+struct PairingInputTests {
+    @Test func readsABase64AccountIDAndTheCode() throws {
+        let input = try #require(PairingInput(accountText: " AQIDBAUGBwg= ", pinText: "1234 5678"))
+
+        #expect(input.accountID == Data([1, 2, 3, 4, 5, 6, 7, 8]))
+        #expect(input.pin == 12_345_678)
+        #expect(input.accountIDBase64 == "AQIDBAUGBwg=")
+    }
+
+    @Test func readsADecimalAccountIDAsLittleEndianBytes() {
+        #expect(PairingInput.accountID(from: "578437695752307201") == Data([1, 2, 3, 4, 5, 6, 7, 8]))
+    }
+
+    @Test func acceptsArabicIndicDigitsAndLeadingZeros() {
+        #expect(PairingInput.pin(from: "\u{0661}\u{0662}\u{0663}\u{0664}\u{0665}\u{0666}\u{0667}\u{0668}") == 12_345_678)
+        #expect(PairingInput.pin(from: "00000042") == 42)
+    }
+
+    @Test func refusesIncompleteOrWrongText() {
+        #expect(PairingInput.accountID(from: "") == nil)
+        #expect(PairingInput.accountID(from: "my-online-name") == nil)
+        #expect(PairingInput.accountID(from: "AQID") == nil)
+        #expect(PairingInput.pin(from: "1234567") == nil)
+        #expect(PairingInput.pin(from: "123456789") == nil)
+        #expect(PairingInput.pin(from: "1234abcd") == nil)
+    }
+}

@@ -27,6 +27,9 @@ struct PairingSheet: View {
                     VStack(alignment: .leading, spacing: 18) {
                         headerCard
                         capabilityCard
+                        if model.requiresInput && model.phase != .finished {
+                            inputCard
+                        }
                         stepsCard
                         if model.credentialSummary != nil || model.pairingState.isPaired {
                             credentialCard
@@ -129,6 +132,51 @@ struct PairingSheet: View {
                     }
                 }
                 .padding(.top, 2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(padding: 18, cornerRadius: 24)
+    }
+
+    private var inputCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("WHAT THE CONSOLE ASKS FOR")
+                .font(Typography.micro)
+                .tracking(1.5)
+                .foregroundStyle(Palette.textSecondary)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("PSN account ID")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Palette.textPrimary)
+                TextField("AbCdEfGhIjk=", text: $model.accountText)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.asciiCapable)
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Palette.well))
+                    .foregroundStyle(Palette.textPrimary)
+                    .accessibilityLabel("PSN account ID")
+                Text("The Base64 value or the number, not your online name or password. chiaki-ng on a computer shows it after you sign in.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("8-digit code")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Palette.textPrimary)
+                TextField("12345678", text: $model.pinText)
+                    .keyboardType(.numberPad)
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Palette.well))
+                    .foregroundStyle(Palette.textPrimary)
+                    .accessibilityLabel("Console code")
+                Text("On the PS5: Settings › System › Remote Play › Link Device. On a PS4: Settings › Remote Play Connection Settings › Add Device. Keep that screen open.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -275,7 +323,7 @@ struct PairingSheet: View {
                     Text("Try pairing again")
                 }
                 .buttonStyle(SecondaryActionButtonStyle())
-                .disabled(!model.isAvailable)
+                .disabled(!model.canStart)
             }
         default:
             if model.isAvailable {
@@ -284,8 +332,8 @@ struct PairingSheet: View {
                 } label: {
                     Text(model.phase == .finished ? "Pairing complete" : "Start pairing")
                 }
-                .buttonStyle(PrimaryActionButtonStyle(isEnabled: model.phase != .finished))
-                .disabled(model.phase == .finished)
+                .buttonStyle(PrimaryActionButtonStyle(isEnabled: model.phase != .finished && model.canStart))
+                .disabled(model.phase == .finished || !model.canStart)
             } else {
                 Button("Close") { dismiss() }
                     .buttonStyle(SecondaryActionButtonStyle())

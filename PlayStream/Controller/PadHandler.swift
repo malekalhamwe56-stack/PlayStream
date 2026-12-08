@@ -52,9 +52,11 @@ final class PadHandler {
     ) {
         let update = { [weak self] in
             guard let self else { return }
+            // The pad reports -1...1 with up positive; a contact is 0...1 from
+            // the top left.
             self.state.touchpad = TouchpadContact(
-                x: position.xAxis.value,
-                y: position.yAxis.value,
+                x: (position.xAxis.value + 1) / 2,
+                y: (1 - position.yAxis.value) / 2,
                 isTouching: pressed.isPressed
             )
             self.publish()

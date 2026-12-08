@@ -174,6 +174,15 @@ final class PlayerViewModel: ObservableObject, StreamingEngineDelegate {
         revealOverlay()
     }
 
+    /// Presses and releases the console's PS button.
+    func pressPSButton() {
+        controllers.send(ControllerInput(isHomePressed: true))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [controllers] in
+            controllers.send(ControllerInput())
+        }
+        revealOverlay()
+    }
+
     func toggleMute() {
         isMuted.toggle()
         engine.setMuted(isMuted)

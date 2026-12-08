@@ -38,10 +38,14 @@ fetches it at a pinned tag and builds its `ChiakiKit` target, so this repository
 builds the recipe that is known to work rather than a second, unproven port. iPlay5
 is credited in `THIRD-PARTY-NOTICES.md`.
 
-## What still has to happen before a console streams
+## What it takes before a console streams
 
-1. Build the library and add the xcframework to the target (above).
-2. **Pairing.** chiaki-ng's registration handshake needs the account identifier that
-   comes from a PlayStation Network sign-in. PlayStream does not sign in to PSN, so
-   there is no registration key to connect with yet. Until that exists, the engine
-   is linked but a console cannot be registered, and the pairing screen says so.
+1. Build the library and add the xcframework to the target (above), or run
+   `Scripts/package-ipa.sh`, which links it without changing the project.
+2. On the console, turn Remote Play on.
+3. **Pair once.** The pairing screen asks for your PSN account ID (the Base64 value
+   or the number, never a password) and the eight-digit code the console shows
+   under Link Device. PlayStream does not sign in to PSN itself.
+
+Not handled yet: a console user with a login passcode (turn it off for that user),
+and play over the internet (the library is built for the local network only).

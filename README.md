@@ -26,6 +26,10 @@ The source of a build is the repository it was built from, at the tag or commit 
 build names. A build handed to someone else has to carry that source, or a written
 offer of it, with it.
 
+## Playing
+
+A step-by-step guide in Arabic is in [PLAY-AR.md](PLAY-AR.md).
+
 ## Building
 
 The app itself is an Xcode project: open `PlayStream.xcodeproj`, set the team and
@@ -42,4 +46,8 @@ Scripts/build-engine.sh
 Then add `Frameworks/ChiakiKit.xcframework` to the PlayStream target once. A build
 without it still runs, and its streaming screens say plainly that the engine library
 is not in the build rather than pretending to stream. [Engine/README.md](Engine/README.md)
-covers what the library is made of and what is still needed before a console streams.
+covers what the library is made of and what it takes before a console streams.
+
+`Scripts/package-ipa.sh` builds the app with the engine linked into an unsigned IPA
+for sideloading. The **Build** workflow on GitHub does the same on every push to
+`main` and keeps the IPA as a run artifact.

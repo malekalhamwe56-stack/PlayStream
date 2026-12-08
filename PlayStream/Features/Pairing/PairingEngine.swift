@@ -49,6 +49,28 @@ protocol PairingEngineProviding {
         console: ConsoleProfile,
         onProgress: @escaping (PairingProgress) -> Void
     ) async throws -> PairingCredential
+
+    /// True when the handshake needs the account ID and the console's code.
+    var requiresInput: Bool { get }
+
+    func pair(
+        console: ConsoleProfile,
+        input: PairingInput?,
+        onProgress: @escaping (PairingProgress) -> Void
+    ) async throws -> PairingCredential
+}
+
+/// An engine that needs nothing typed only has to implement the short form.
+extension PairingEngineProviding {
+    var requiresInput: Bool { false }
+
+    func pair(
+        console: ConsoleProfile,
+        input: PairingInput?,
+        onProgress: @escaping (PairingProgress) -> Void
+    ) async throws -> PairingCredential {
+        try await pair(console: console, onProgress: onProgress)
+    }
 }
 
 /// The engine this build ships with: none.

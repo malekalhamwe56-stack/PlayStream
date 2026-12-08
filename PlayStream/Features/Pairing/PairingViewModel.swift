@@ -23,6 +23,10 @@ final class PairingViewModel: ObservableObject {
     @Published private(set) var stepStates: [PairingStepState] = []
     @Published private(set) var pairingState: ConsolePairingState = .unpaired
     @Published private(set) var isRunning = false
+    /// What the person types, for an engine that needs it. Neither is saved
+    /// until a registration succeeds, and the code is never saved.
+    @Published var accountText = ""
+    @Published var pinText = ""
 
     private let pairing: ConsolePairingService
     private let engine: PairingEngineProviding
@@ -55,6 +59,19 @@ final class PairingViewModel: ObservableObject {
         capability.isAvailable
     }
 
+    var requiresInput: Bool {
+        engine.requiresInput
+    }
+
+    private var input: PairingInput? {
+        PairingInput(accountText: accountText, pinText: pinText)
+    }
+
+    /// Whether the button can start a handshake with what has been typed.
+    var canStart: Bool {
+        isAvailable && !isRunning && (!requiresInput || input != nil)
+    }
+
     var credentialSummary: String? {
         switch pairingState {
         case .paired:
@@ -70,8 +87,11 @@ final class PairingViewModel: ObservableObject {
 
     /// Runs the engine's handshake. With no engine this never starts: the phase
     /// stays `unavailable` and nothing is reported as a step.
+    @MainActor
     func start() async {
         guard capability.isAvailable, let console, !isRunning else { return }
+        let input = self.input
+        if engine.requiresInput, input == nil { return }
 
         isRunning = true
         defer { isRunning = false }
@@ -80,11 +100,12 @@ final class PairingViewModel: ObservableObject {
         stepStates = stepStates.map { PairingStepState(step: $0.step) }
 
         do {
-            let credential = try await engine.pair(console: console) { [weak self] progress in
+            let credential = try await engine.pair(console: console, input: input) { [weak self] progress in
                 // An engine reports on the main queue so the steps update in order.
                 self?.stepStates = progress.stepStates
             }
             try pairing.store(credential, for: consoleID)
+            pinText = ""
             pairingState = pairing.state(for: consoleID)
             phase = .finished
         } catch {

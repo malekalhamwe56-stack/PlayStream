@@ -61,7 +61,9 @@ struct OnboardingView: View {
             ),
 
             message: "PlayStream finds the PlayStation consoles on your Wi-Fi and gets you ready to stream to this iPhone, with a controller layout built for touch.",
-            footnote: "Streaming itself is not part of this build yet: this milestone adds discovery and your console library."
+            footnote: AppServices.live.streamEngine.capability.isAvailable
+                ? "Pair a console once with your PSN account ID and its code, then play it from this iPhone."
+                : "Streaming itself is not part of this build yet: this milestone adds discovery and your console library."
         )
     }
 

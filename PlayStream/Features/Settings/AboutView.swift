@@ -72,8 +72,8 @@ struct AboutView: View {
             DividerLine()
             InfoRow(
                 label: "Pairing",
-                value: "Needs a PlayStation Network sign-in",
-                valueTint: Palette.textSecondary
+                value: engineIsLinked ? "Account ID and console code" : "Engine not in this build",
+                valueTint: engineIsLinked ? Palette.accent : Palette.textSecondary
             )
             DividerLine()
             InfoRow(
@@ -101,7 +101,7 @@ struct AboutView: View {
 
     private var engineNote: String {
         engineIsLinked
-            ? "PlayStream streams through chiaki-ng, the open-source PlayStation Remote Play engine. Pairing still needs a PlayStation Network sign-in, which this build does not have, so a console cannot be registered yet."
+            ? "PlayStream streams through chiaki-ng, the open-source PlayStation Remote Play engine. Pair a console with your PSN account ID and the code the console shows."
             : "This build was made without the chiaki-ng engine library, so streaming reports that plainly rather than pretending to reach a console."
     }
 

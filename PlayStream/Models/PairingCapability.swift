@@ -22,15 +22,15 @@ struct PairingCapability: Equatable {
         status == .available
     }
 
-    /// The honest state of this build: registration needs the account identifier
-    /// the app does not collect yet, so the handshake cannot run.
+    /// The state of a build made without the engine library: nothing can run the
+    /// handshake.
     static let unavailable = PairingCapability(
         status: .unavailable,
         headline: "Pairing is not available in this build",
         summary: "Pairing a console needs a console engine to run the registration the console expects. This build cannot run it yet, so it cannot pair.",
         reasons: [
             "A PlayStation console has never documented how a new client registers: the handshake is a console-specific exchange that Sony has not published.",
-            "The engine that can run it, chiaki-ng, asks for the account identifier that comes from signing in to PlayStation Network. PlayStream does not sign in to PSN, so it has nothing to give the handshake.",
+            "The engine that can run it, chiaki-ng, is built separately as a library, and this build was made without it.",
             "So no registration step ran, nothing was sent to your console, and nothing on it was changed."
         ]
     )

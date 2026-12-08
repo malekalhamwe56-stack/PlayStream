@@ -1,0 +1,59 @@
+# Checks the app on a Mac: the unit tests, then a device build with the console
+# engine linked, kept as an unsigned IPA. It uses no secrets and can only read
+# the repository.
+name: Build
+
+on:
+  push:
+    branches: [main, pairing-and-streaming]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          udid=$(xcrun simctl list devices available | grep -m1 -E '^ +iPhone' | grep -oE '[0-9A-F-]{36}')
+          xcodebuild test \
+            -project PlayStream.xcodeproj \
+            -scheme PlayStream \
+            -destination "id=$udid" \
+            -only-testing:PlayStreamTests \
+            2>&1 | tee test.log | grep -E "error:|✘|Test run|TEST|failed" || { tail -80 test.log; exit 1; }
+
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/cache@v6
+        with:
+          path: Frameworks/ChiakiKit.xcframework
+          key: chiakikit-ios-${{ runner.os }}-${{ hashFiles('Scripts/build-engine.sh') }}
+
+      - name: Install build tools
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: command -v cmake >/dev/null && command -v ninja >/dev/null || brew install cmake ninja
+
+      - name: Build the IPA
+        run: |
+          set -o pipefail
+          Scripts/package-ipa.sh 2>&1 | tee build.log | grep -E "error:|warning: unresolved|BUILD|^Built|Building|Fetching" || { tail -80 build.log; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PlayStream-unsigned-ipa
+          path: build/PlayStream-unsigned.ipa
+          if-no-files-found: error

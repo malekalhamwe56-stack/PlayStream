@@ -87,6 +87,9 @@ struct ControllerInput: Equatable {
     var rightTrigger: Float = 0
     var buttons: Set<ControllerButton> = []
     var touchpad: TouchpadContact?
+    /// The PS button. It is not part of the remappable set: the player screen
+    /// has its own button for it.
+    var isHomePressed = false
 
     var isNeutral: Bool {
         leftStick == .zero
@@ -95,6 +98,7 @@ struct ControllerInput: Equatable {
             && rightTrigger == 0
             && buttons.isEmpty
             && (touchpad?.isTouching != true)
+            && !isHomePressed
     }
 }
 

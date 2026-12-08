@@ -17,11 +17,11 @@ enum PrivacyPolicy {
         "Your on-screen controller layout, the stream quality and the audio settings.",
         "Your app preferences: appearance, haptics, auto-connect, screen awake and whether the Face ID lock is on.",
         "Nothing about your face or your passcode: the lock is only an on or off choice, and iOS makes the check itself.",
-        "A console's pairing data, when a console could be paired, in the Keychain with kSecAttrAccessibleWhenUnlockedThisDeviceOnly."
+        "A console's pairing data and the PSN account ID you typed to pair it, in the Keychain with kSecAttrAccessibleWhenUnlockedThisDeviceOnly."
     ]
 
     static let notStored: [String] = [
-        "No account password, and no Sony account of yours.",
+        "No account password, and no sign-in to your Sony account.",
         "No analytics, no usage logs and no device identifiers.",
         "No screenshots or recordings of your games."
     ]

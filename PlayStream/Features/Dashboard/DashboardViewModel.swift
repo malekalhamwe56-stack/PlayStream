@@ -302,11 +302,24 @@ final class DashboardViewModel: ObservableObject {
 
         isConnecting = true
         status = .checking
-        let result = await probe.probe(
+        var result = await probe.probe(
             host: console.host,
             port: console.remotePlayPort,
             timeout: connectionPolicy.probeTimeout
         )
+        // A paired console in rest mode is woken, then given about half a minute
+        // to start answering.
+        if !result.isReachable, streamEngine.wake(console: console) {
+            for _ in 0..<12 {
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                result = await probe.probe(
+                    host: console.host,
+                    port: console.remotePlayPort,
+                    timeout: connectionPolicy.probeTimeout
+                )
+                if result.isReachable { break }
+            }
+        }
         isConnecting = false
         writeWidgetStatus(for: console, result: result)
 

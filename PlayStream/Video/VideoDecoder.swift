@@ -24,6 +24,9 @@ final class VideoDecoder {
     private var formatDescription: CMFormatDescription?
     private var configuration: VideoDecoderConfiguration?
     private(set) var lastDecodeTime: TimeInterval = 0
+    /// Frames are decoded on the transport task while the player may close the
+    /// decoder from the main thread. Recursive, because decoding configures.
+    private let lock = NSRecursiveLock()
 
     deinit {
         invalidate()
@@ -50,6 +53,9 @@ final class VideoDecoder {
         codec: VideoCodec,
         onFrame: @escaping (DecodedFrame) -> Void
     ) throws {
+        lock.lock()
+        defer { lock.unlock() }
+
         let parameterSets = units.filter { $0.isParameterSet }.map { $0.data }
         if !parameterSets.isEmpty {
             try configure(codec: codec, parameterSets: parameterSets)
@@ -59,7 +65,9 @@ final class VideoDecoder {
             throw StreamingError.videoDecoderFailed("No parameter sets arrived before the first frame.")
         }
 
-        let payload = NALUnitParser.lengthPrefixed(units.map { $0.data })
+        // Parameter sets live in the format description. A packet that carries
+        // nothing else only configures the decoder.
+        let payload = NALUnitParser.lengthPrefixed(units.filter { !$0.isParameterSet }.map { $0.data })
         guard !payload.isEmpty else { return }
 
         let sampleBuffer = try Self.makeSampleBuffer(
@@ -92,6 +100,9 @@ final class VideoDecoder {
     }
 
     func invalidate() {
+        lock.lock()
+        defer { lock.unlock() }
+
         if let session {
             VTDecompressionSessionWaitForAsynchronousFrames(session)
             VTDecompressionSessionInvalidate(session)

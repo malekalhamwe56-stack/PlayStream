@@ -37,11 +37,9 @@ struct AppServices {
     let recentSessionsWidget: RecentSessionsWidgetSync
 
     static let live: AppServices = {
-        // The engine this build was made with. With chiaki-ng linked, streaming and
-        // controller input go to it; without it, both report that plainly instead of
-        // pretending to reach a console. Pairing is unchanged either way: the
-        // registration handshake needs the account identifier the app does not
-        // collect yet.
+        // The engine this build was made with. With chiaki-ng linked, pairing,
+        // streaming, controller input and discovery go to it; without it, they
+        // report that plainly instead of pretending to reach a console.
         let pairingEngine = StreamEngineFactory.makePairing()
         let inputTransport = StreamEngineFactory.makeInputTransport()
         let controllerSettings = ControllerSettingsStore()
@@ -61,7 +59,7 @@ struct AppServices {
             playTimeGoal: PlayTimeGoalStore(),
             sessionSort: SessionSortStore(),
             preferences: PreferencesStore(),
-            discovery: SSDPDiscoveryService(),
+            discovery: StreamEngineFactory.makeDiscovery(),
             probe: ConsoleProbe(),
             pairingEngine: pairingEngine,
             pairing: ConsolePairingService(engine: pairingEngine),

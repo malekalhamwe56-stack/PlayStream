@@ -32,10 +32,21 @@ enum StreamEngineFactory {
         #endif
     }
 
-    /// Registration needs the account identifier the app does not collect yet, so
-    /// pairing keeps reporting that plainly rather than half-running a handshake.
     static func makePairing() -> PairingEngineProviding {
-        UnavailablePairingEngine()
+        #if canImport(ChiakiKit)
+        return ChiakiPairingEngine()
+        #else
+        return UnavailablePairingEngine()
+        #endif
+    }
+
+    /// With the engine linked, its own console search runs next to SSDP.
+    static func makeDiscovery() -> ConsoleDiscovering {
+        #if canImport(ChiakiKit)
+        return CombinedDiscoveryService(primary: ChiakiDiscoveryService(), secondary: SSDPDiscoveryService())
+        #else
+        return SSDPDiscoveryService()
+        #endif
     }
 }
 
@@ -52,7 +63,7 @@ final class ChiakiEngine: StreamEngineProviding {
     private var session: ChiakiSession?
 
     private init() {
-        ck_lib_init()
+        _ = ChiakiLibrary.isReady
     }
 
     var capability: StreamingCapability {
@@ -71,10 +82,15 @@ final class ChiakiEngine: StreamEngineProviding {
         )
     }
 
+    /// Opening a Remote Play session takes several round trips with the console.
+    var minimumConnectTimeout: TimeInterval { 30 }
+
     var inputTransport: InputTransport {
         ChiakiInputTransport(engine: self)
     }
 
+    /// Returns once the console has accepted the stream, and throws with the
+    /// engine's own reason when it does not.
     func start(
         console: ConsoleProfile,
         quality: StreamQualitySettings
@@ -85,27 +101,35 @@ final class ChiakiEngine: StreamEngineProviding {
             )
         }
 
+        // The console serves one client at a time, so the old session has to be
+        // gone before the next one asks.
+        stop()
+        await ChiakiSession.waitForTeardown()
+
         let session = try ChiakiSession(
             console: console,
             quality: quality,
             credential: credential
         )
-        try session.start()
+        replace(with: session)
 
-        lock.lock()
-        self.session?.stop()
-        self.session = session
-        lock.unlock()
+        do {
+            try session.start()
+            try await withTaskCancellationHandler {
+                try await session.waitUntilConnected()
+            } onCancel: {
+                session.abortConnecting()
+            }
+        } catch {
+            session.stop()
+            throw error
+        }
 
         return StreamSession(descriptor: session.descriptor, samples: session.samples)
     }
 
     func stop() {
-        lock.lock()
-        let running = session
-        session = nil
-        lock.unlock()
-        running?.stop()
+        replace(with: nil)
     }
 
     func send(_ input: ControllerInput) {
@@ -115,10 +139,32 @@ final class ChiakiEngine: StreamEngineProviding {
         running?.send(input)
     }
 
+    /// Asks a console in rest mode to wake up. It needs the registration, so a
+    /// console that was never paired is not sent anything.
+    func wake(console: ConsoleProfile) -> Bool {
+        guard ChiakiLibrary.isReady, let credential = registration(for: console) else {
+            return false
+        }
+        let key = [UInt8](credential.prefix(16))
+        let isPS5 = console.model != .playStation4
+        let status = console.host.withCString { host in
+            key.withUnsafeBufferPointer { ck_wakeup(host, $0.baseAddress, isPS5) }
+        }
+        return status == 0
+    }
+
+    private func replace(with next: ChiakiSession?) {
+        lock.lock()
+        let previous = session
+        session = next
+        lock.unlock()
+        previous?.stop()
+    }
+
     /// A completed registration leaves the console's key and the "morning" key,
     /// sixteen bytes each, in one Keychain entry.
     private func registration(for console: ConsoleProfile) -> Data? {
-        let store = PairingCredentialStore()
+        let store = KeychainPairingCredentialStore()
         guard let credential = try? store.credential(for: console.id),
               !credential.isExpired(),
               credential.registrationKey.count == 32
@@ -142,14 +188,25 @@ struct ChiakiInputTransport: InputTransport {
 
 /// One chiaki session: what it produces, and what is sent back.
 final class ChiakiSession {
+    /// Sessions are destroyed here, off the main thread: destroying one joins the
+    /// engine's threads.
+    private static let teardownQueue = DispatchQueue(label: "app.playstream.chiaki.teardown")
+
+    /// Guards the handle, the timers and the touch, which are used from the main
+    /// thread, the audio pump and the statistics timer.
+    private let handleLock = NSLock()
     private var handle: OpaquePointer?
-    private var continuation: AsyncThrowingStream<StreamSample, Error>.Continuation?
     private var audioTimer: DispatchSourceTimer?
     private var statisticsTimer: DispatchSourceTimer?
     private var touchID: Int32 = -1
 
+    private let connectLock = NSLock()
+    private var connectResult: Result<Void, Error>?
+    private var connectWaiter: CheckedContinuation<Void, Error>?
+
     let descriptor: StreamSessionDescriptor
     let samples: AsyncThrowingStream<StreamSample, Error>
+    private let continuation: AsyncThrowingStream<StreamSample, Error>.Continuation
 
     init(
         console: ConsoleProfile,
@@ -158,96 +215,81 @@ final class ChiakiSession {
     ) throws {
         let bytes = [UInt8](credential)
         let isPS5 = console.model != .playStation4
-        let codec: CKCodec = quality.isHDR
-            ? CK_CODEC_H265_HDR
-            : (isPS5 ? CK_CODEC_H265 : CK_CODEC_H264)
+        // A PS4 only sends H.264.
+        let codec: CKCodec = !isPS5
+            ? CK_CODEC_H264
+            : (quality.isHDR ? CK_CODEC_H265_HDR : CK_CODEC_H265)
 
         descriptor = StreamSessionDescriptor(
-            videoCodec: codec.rawValue == CK_CODEC_H264.rawValue ? .h264 : .h265,
+            videoCodec: isPS5 ? .h265 : .h264,
             videoFraming: .annexB,
             audioFormat: AudioStreamFormat(
                 codec: .pcm16,
                 sampleRate: 48_000,
                 channelCount: 2,
                 decoderConfiguration: nil
-            )
+            ),
+            // A live stream: frames are shown as they arrive.
+            syncsVideoToAudio: false
         )
 
-        var stream: AsyncThrowingStream<StreamSample, Error>!
-        var continuation: AsyncThrowingStream<StreamSample, Error>.Continuation!
-        (stream, continuation) = AsyncThrowingStream.makeStream()
+        let (stream, continuation) = AsyncThrowingStream<StreamSample, Error>.makeStream()
         samples = stream
         self.continuation = continuation
 
-        let bitrate = quality.bitrateMode == .automatic
-            ? 0
-            : quality.manualBitrateMbps * 1_000
         let height = quality.resolution.height
         let width = height * 16 / 9
+        // The console has to be told a number: "automatic" uses chiaki-ng's
+        // usual figure for the resolution.
+        let bitrate = quality.bitrateMode == .automatic
+            ? (height >= 1080 ? 15_000 : 10_000)
+            : quality.manualBitrateMbps * 1_000
 
-        var config = CKSessionConfig(
-            host: nil,
-            ps5: isPS5,
-            regist_key: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-            rp_key: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-            width: UInt32(width),
-            height: UInt32(height),
-            max_fps: UInt32(quality.frameRate.rawValue),
-            bitrate_kbps: UInt32(max(bitrate, 0)),
-            codec: codec,
-            enable_dualsense: true,
-            enable_keyboard: false,
-            packet_loss_max: 0.05,
-            verbose_log: false,
-            enable_takion_v20: isPS5,
-            network_smoothing: true
-        )
+        var config = CKSessionConfig()
+        config.ps5 = isPS5
+        config.width = UInt32(width)
+        config.height = UInt32(height)
+        config.max_fps = UInt32(quality.frameRate.rawValue)
+        config.bitrate_kbps = UInt32(max(bitrate, 2_000))
+        config.codec = codec
+        config.enable_dualsense = true
+        config.enable_keyboard = false
+        config.packet_loss_max = 0.05
+        config.verbose_log = false
+        config.enable_takion_v20 = false
+        config.network_smoothing = true
 
         // A C array of sixteen bytes arrives as a tuple, so both keys are copied
-        // in through its address.
-        withUnsafeMutablePointer(to: &config.regist_key) { pointer in
-            pointer.withMemoryRebound(to: UInt8.self, capacity: 16) { destination in
-                for index in 0..<16 { destination[index] = bytes[index] }
-            }
-        }
-        withUnsafeMutablePointer(to: &config.rp_key) { pointer in
-            pointer.withMemoryRebound(to: UInt8.self, capacity: 16) { destination in
-                for index in 0..<16 { destination[index] = bytes[16 + index] }
-            }
-        }
+        // in through its bytes.
+        withUnsafeMutableBytes(of: &config.regist_key) { _ = bytes[0..<16].copyBytes(to: $0) }
+        withUnsafeMutableBytes(of: &config.rp_key) { _ = bytes[16..<32].copyBytes(to: $0) }
 
-        let user = Unmanaged.passUnretained(self).toOpaque()
-        let callbacks = CKSessionCallbacks(
-            on_video: { user, buffer, size, _, _ in
-                guard let user, let buffer else { return true }
-                Unmanaged<ChiakiSession>.fromOpaque(user)
-                    .takeUnretainedValue()
-                    .receiveVideo(buffer, size: size)
-                return true
-            },
-            on_event: { user, type, _, message in
-                guard let user else { return }
-                Unmanaged<ChiakiSession>.fromOpaque(user)
-                    .takeUnretainedValue()
-                    .receiveEvent(type, message: message)
-            },
-            on_rumble: { user, left, right in
-                guard let user else { return }
-                Unmanaged<ChiakiSession>.fromOpaque(user)
-                    .takeUnretainedValue()
-                    .receiveRumble(left: left, right: right)
-            },
-            on_trigger_effects: nil,
-            on_haptics: nil,
-            on_pad_info: nil,
-            on_log: nil,
-            user: user
-        )
+        var callbacks = CKSessionCallbacks()
+        callbacks.user = Unmanaged.passUnretained(self).toOpaque()
+        callbacks.on_video = { user, buffer, size, _, _ in
+            guard let user, let buffer else { return true }
+            Unmanaged<ChiakiSession>.fromOpaque(user)
+                .takeUnretainedValue()
+                .receiveVideo(buffer, size: Int(size))
+            return true
+        }
+        callbacks.on_event = { user, type, _, message in
+            guard let user else { return }
+            Unmanaged<ChiakiSession>.fromOpaque(user)
+                .takeUnretainedValue()
+                .receiveEvent(type, message: message.map { String(cString: $0) })
+        }
+        callbacks.on_rumble = { user, left, right in
+            guard let user else { return }
+            Unmanaged<ChiakiSession>.fromOpaque(user)
+                .takeUnretainedValue()
+                .receiveRumble(left: left, right: right)
+        }
 
         // The host string has to outlive the call that copies it.
         let created: OpaquePointer? = console.host.withCString { host in
             config.host = host
-            return ck_session_create(&config, [callbacks].withUnsafeBufferPointer { $0.baseAddress })
+            return ck_session_create(&config, &callbacks)
         }
 
         guard let created else {
@@ -259,8 +301,9 @@ final class ChiakiSession {
     }
 
     func start() throws {
-        guard let handle else { return }
-        let status = ck_session_start(handle)
+        guard let status = withHandle({ ck_session_start($0) }) else {
+            throw CancellationError()
+        }
         guard status == 0 else {
             throw StreamingError.transportFailed(
                 "The console did not open the stream (\(status))."
@@ -270,26 +313,76 @@ final class ChiakiSession {
         startStatistics()
     }
 
+    /// Ends the session. Safe to call more than once and from any thread except
+    /// the engine's own callbacks.
     func stop() {
+        handleLock.lock()
+        let running = handle
+        handle = nil
         audioTimer?.cancel()
         statisticsTimer?.cancel()
         audioTimer = nil
         statisticsTimer = nil
+        handleLock.unlock()
 
-        if let handle {
-            ck_session_stop(handle)
-            ck_session_destroy(handle)
+        // Finished first, so the "stopped" event the teardown produces is not
+        // taken for the console dropping us.
+        continuation.finish()
+        settleConnection(.failure(CancellationError()))
+
+        if let running {
+            // The closure keeps this object alive while callbacks can still fire.
+            Self.teardownQueue.async {
+                ck_session_destroy(running)
+                withExtendedLifetime(self) {}
+            }
         }
-        handle = nil
-        continuation?.finish()
-        continuation = nil
+    }
+
+    static func waitForTeardown() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            teardownQueue.async { continuation.resume() }
+        }
+    }
+
+    // MARK: - Connecting
+
+    func waitUntilConnected() async throws {
+        try await withCheckedThrowingContinuation { (waiter: CheckedContinuation<Void, Error>) in
+            connectLock.lock()
+            if let result = connectResult {
+                connectLock.unlock()
+                waiter.resume(with: result)
+                return
+            }
+            connectWaiter = waiter
+            connectLock.unlock()
+        }
+    }
+
+    func abortConnecting() {
+        settleConnection(.failure(CancellationError()))
+    }
+
+    /// The first answer wins; later ones are ignored.
+    private func settleConnection(_ result: Result<Void, Error>) {
+        connectLock.lock()
+        guard connectResult == nil else {
+            connectLock.unlock()
+            return
+        }
+        connectResult = result
+        let waiter = connectWaiter
+        connectWaiter = nil
+        connectLock.unlock()
+        waiter?.resume(with: result)
     }
 
     // MARK: - What the console sends
 
     private func receiveVideo(_ buffer: UnsafePointer<UInt8>, size: Int) {
         let data = Data(bytes: buffer, count: size)
-        continuation?.yield(
+        continuation.yield(
             .video(
                 VideoAccessUnit(
                     data: data,
@@ -299,21 +392,26 @@ final class ChiakiSession {
         )
     }
 
-    private func receiveEvent(_ type: CKEventType, message: UnsafePointer<CChar>?) {
+    private func receiveEvent(_ type: CKEventType, message: String?) {
         switch type.rawValue {
         case CK_EVENT_CONNECTED.rawValue:
-            continuation?.yield(.statistics(StreamStatistics(jitter: 0, roundTripTime: 0)))
+            settleConnection(.success(()))
+        case CK_EVENT_LOGIN_PIN_REQUEST.rawValue:
+            settleConnection(.failure(StreamingError.transportFailed(
+                "The console asks for your user passcode, which PlayStream cannot enter yet. On the console, turn the passcode off for this user under Users and Accounts, then connect again."
+            )))
         case CK_EVENT_QUIT.rawValue:
-            let reason = message.map { String(cString: $0) } ?? "The console ended the stream."
-            continuation?.yield(.ended(reason))
-            continuation?.finish()
+            let reason = message ?? "The console ended the stream."
+            settleConnection(.failure(StreamingError.transportFailed(reason)))
+            continuation.yield(.ended(reason))
+            continuation.finish()
         default:
             break
         }
     }
 
     private func receiveRumble(left: UInt8, right: UInt8) {
-        continuation?.yield(
+        continuation.yield(
             .haptics(
                 HapticFeedback(
                     lowFrequency: Float(left) / 255,
@@ -328,20 +426,26 @@ final class ChiakiSession {
     // MARK: - What the app sends
 
     func send(_ input: ControllerInput) {
-        guard let handle else { return }
-
-        var pad = CKPadState(
-            buttons: 0,
-            l2: UInt8(max(0, min(input.leftTrigger, 1)) * 255),
-            r2: UInt8(max(0, min(input.rightTrigger, 1)) * 255),
-            left_x: Int16(input.leftStick.x * 32_767),
-            left_y: Int16(input.leftStick.y * 32_767),
-            right_x: Int16(input.rightStick.x * 32_767),
-            right_y: Int16(input.rightStick.y * 32_767)
-        )
+        var pad = CKPadState()
+        pad.l2 = UInt8(max(0, min(input.leftTrigger, 1)) * 255)
+        pad.r2 = UInt8(max(0, min(input.rightTrigger, 1)) * 255)
+        // The app's sticks report up as positive; the console expects the
+        // opposite.
+        pad.left_x = Self.axis(input.leftStick.x)
+        pad.left_y = Self.axis(-input.leftStick.y)
+        pad.right_x = Self.axis(input.rightStick.x)
+        pad.right_y = Self.axis(-input.rightStick.y)
         for button in input.buttons {
             pad.buttons |= Self.mask(for: button)
         }
+        if input.isHomePressed {
+            pad.buttons |= UInt32(CK_BUTTON_PS.rawValue)
+        }
+
+        handleLock.lock()
+        defer { handleLock.unlock() }
+        guard let handle else { return }
+
         ck_session_set_pad(handle, &pad)
 
         // The touch surface reports a position in its own 0...1 space.
@@ -357,6 +461,11 @@ final class ChiakiSession {
             ck_session_touch_stop(handle, touchID)
             touchID = -1
         }
+    }
+
+    private static func axis(_ value: CGFloat) -> Int16 {
+        guard value.isFinite else { return 0 }
+        return Int16(max(-1, min(value, 1)) * 32_767)
     }
 
     private static func mask(for button: ControllerButton) -> UInt32 {
@@ -380,50 +489,56 @@ final class ChiakiSession {
         }
     }
 
+    private func withHandle<T>(_ body: (OpaquePointer) -> T) -> T? {
+        handleLock.lock()
+        defer { handleLock.unlock() }
+        guard let handle else { return nil }
+        return body(handle)
+    }
+
     // MARK: - Pulls
 
     /// The engine decodes the console's audio itself, so it is pulled: the pump
     /// reads what has arrived and hands it on as linear PCM.
     private func startAudioPump() {
         let timer = DispatchSource.makeTimerSource(
-            queue: DispatchQueue(label: "app.playstream.chiaki.audio")
+            queue: DispatchQueue(label: "app.playstream.chiaki.audio", qos: .userInteractive)
         )
         timer.schedule(deadline: .now(), repeating: .milliseconds(10))
         timer.setEventHandler { [weak self] in
             self?.pumpAudio()
         }
         timer.resume()
+        handleLock.lock()
         audioTimer = timer
+        handleLock.unlock()
     }
 
     private func pumpAudio() {
-        guard let handle else { return }
-
         let frames = 480
-        var buffer = [Int16](repeating: 0, count: frames * 2)
-        let read = buffer.withUnsafeMutableBufferPointer { pointer -> Int in
-            guard let base = pointer.baseAddress else { return 0 }
-            return ck_session_audio_read(handle, base, frames)
-        }
-        guard read > 0 else { return }
+        // A late timer finds more than one chunk waiting, so it catches up.
+        for _ in 0..<8 {
+            var buffer = [Int16](repeating: 0, count: frames * 2)
+            let read = buffer.withUnsafeMutableBufferPointer { pointer -> Int in
+                guard let base = pointer.baseAddress else { return 0 }
+                return withHandle { Int(ck_session_audio_read($0, base, frames)) } ?? 0
+            }
+            guard read > 0 else { return }
 
-        let data = buffer.withUnsafeBufferPointer { pointer in
-            Data(bytes: pointer.baseAddress!, count: read * 2 * MemoryLayout<Int16>.size)
-        }
-        continuation?.yield(
-            .audio(
-                AudioAccessUnit(
-                    data: data,
-                    presentationTime: CMClockGetTime(CMClockGetHostTimeClock()),
-                    format: AudioStreamFormat(
-                        codec: .pcm16,
-                        sampleRate: 48_000,
-                        channelCount: 2,
-                        decoderConfiguration: nil
+            let data = buffer.withUnsafeBufferPointer { pointer in
+                Data(bytes: pointer.baseAddress!, count: read * 2 * MemoryLayout<Int16>.size)
+            }
+            continuation.yield(
+                .audio(
+                    AudioAccessUnit(
+                        data: data,
+                        presentationTime: CMClockGetTime(CMClockGetHostTimeClock()),
+                        format: descriptor.audioFormat
                     )
                 )
             )
-        )
+            guard read == frames else { return }
+        }
     }
 
     private func startStatistics() {
@@ -432,14 +547,15 @@ final class ChiakiSession {
         )
         timer.schedule(deadline: .now() + 1, repeating: .seconds(1))
         timer.setEventHandler { [weak self] in
-            guard let self, let handle = self.handle else { return }
-            let roundTrip = ck_session_rtt_ms(handle) / 1_000
-            self.continuation?.yield(
-                .statistics(StreamStatistics(jitter: 0, roundTripTime: roundTrip))
+            guard let self, let milliseconds = self.withHandle({ ck_session_rtt_ms($0) }) else { return }
+            self.continuation.yield(
+                .statistics(StreamStatistics(jitter: 0, roundTripTime: milliseconds / 1_000))
             )
         }
         timer.resume()
+        handleLock.lock()
         statisticsTimer = timer
+        handleLock.unlock()
     }
 }
 

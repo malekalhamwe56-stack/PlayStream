@@ -85,6 +85,8 @@ Total: 108 Swift files, 1 Xcode project, 2 plists, 1 licence, 3 documents.
 | `SSDPParser.swift` | Reads the replies |
 | `DIALDescriptionClient.swift` | Asks a console what it is |
 | `ConsoleProbe.swift` | TCP probe of the Remote Play port, with latency |
+| `ChiakiDiscoveryService.swift` | The engine's own console search on the local subnet |
+| `CombinedDiscoveryService.swift` | Runs both searches and lists each console once |
 | `NetworkAddress.swift` | IPv4 parsing and checking |
 | `ConnectionPolicy.swift` | Timeouts and retries for each route |
 | `RouteMonitor.swift` | Follows whether the console is on this network |
@@ -105,6 +107,7 @@ Total: 108 Swift files, 1 Xcode project, 2 plists, 1 licence, 3 documents.
 | `StreamTypes.swift` | Samples, phases, capability, the engine seam |
 | `StreamingEngine.swift` | The decode loop, A/V routing, reconnect, session records |
 | `ChiakiEngine.swift` | chiaki-ng through its C bridge — compiled only when the library is in the build |
+| `ChiakiLibrary.swift` | Starts the library once and reads its C arrays |
 | `InputTransport.swift` | Where controller input goes |
 | `NALUnitParser.swift` | Annex-B to NAL units |
 | `AVSyncController.swift` | The audio clock the picture is presented against |
@@ -156,6 +159,8 @@ Total: 108 Swift files, 1 Xcode project, 2 plists, 1 licence, 3 documents.
 | `ConsoleHistory/ConsoleHistoryView.swift` | A console's own history |
 | `ConsoleSwitcher/ConsoleSwitcherView.swift` | Choose, pin and reorder consoles |
 | `Pairing/PairingEngine.swift` | The pairing seam |
+| `Pairing/ChiakiPairingEngine.swift` | Registers the iPhone with a console through the engine |
+| `Pairing/PairingInput.swift` | Reads the account ID and the console's code |
 | `Pairing/PairingSheet.swift` | The pairing steps |
 | `Pairing/PairingViewModel.swift` | Runs them |
 | `Player/PlayerView.swift` | The player screen |
@@ -216,6 +221,9 @@ Total: 108 Swift files, 1 Xcode project, 2 plists, 1 licence, 3 documents.
 | `THIRD-PARTY-NOTICES.md` | chiaki-ng, iPlay5, Mbed TLS, Opus, nanopb, Jerasure |
 | `Engine/README.md` | What the engine library is made of and what is still needed |
 | `Scripts/build-engine.sh` | Builds `ChiakiKit.xcframework` from chiaki-ng for iOS |
+| `Scripts/package-ipa.sh` | Builds the app with the engine into an unsigned IPA |
+| `.github/workflows/build.yml` | Unit tests and the IPA on a Mac runner |
+| `PLAY-AR.md` | How to install, pair and play, in Arabic |
 | `.gitignore` | Ignores build output, the engine checkout and the built library |
 
 ## The engine checkout — `chiaki-ng/`

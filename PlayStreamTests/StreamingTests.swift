@@ -212,3 +212,36 @@ struct StreamingCapabilityTests {
         }
     }
 }
+
+struct CombinedDiscoveryTests {
+    private func console(_ host: String, name: String) -> DiscoveredConsole {
+        DiscoveredConsole(
+            host: host,
+            remotePlayPort: ConsoleProfile.defaultRemotePlayPort,
+            model: .playStation5,
+            reportedName: name,
+            server: nil,
+            locationURL: nil,
+            lastSeen: Date()
+        )
+    }
+
+    @Test func listsEachAddressOnceAndPrefersThePrimarySearch() {
+        let merged = CombinedDiscoveryService.merge(
+            primary: DiscoveryOutcome(consoles: [console("10.0.0.5", name: "Engine")]),
+            secondary: DiscoveryOutcome(consoles: [console("10.0.0.5", name: "SSDP"), console("10.0.0.6", name: "Other")])
+        )
+
+        #expect(merged.consoles.map(\.host) == ["10.0.0.5", "10.0.0.6"])
+        #expect(merged.consoles.first?.reportedName == "Engine")
+    }
+
+    @Test func doesNotReportTheSecondSearchsFailure() {
+        let merged = CombinedDiscoveryService.merge(
+            primary: DiscoveryOutcome(),
+            secondary: DiscoveryOutcome(consoles: [], message: "Refused.")
+        )
+
+        #expect(merged.message == nil)
+    }
+}

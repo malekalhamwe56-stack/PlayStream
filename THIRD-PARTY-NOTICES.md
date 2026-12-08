@@ -29,6 +29,8 @@ bridge the app calls (`ck_*`).
 - Licence: GNU Affero General Public License v3.0 only, `LICENSE` in that repository
 - Used as: `Scripts/build-engine.sh` fetches a pinned tag of that project and builds
   its `ChiakiKit` target into the xcframework PlayStream links
+- Also used as: the way `Features/Pairing/ChiakiPairingEngine.swift` bridges the
+  registration callback follows its `App/Chiaki/Registrar.swift`
 
 ## Components reached through chiaki-ng
 
