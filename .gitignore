@@ -2,3 +2,7 @@
 xcuserdata/
 build/
 DerivedData/
+
+# The engine library: fetched and compiled by Scripts/build-engine.sh, never committed.
+Engine/build/
+Frameworks/

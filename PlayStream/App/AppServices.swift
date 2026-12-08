@@ -1,0 +1,95 @@
+//
+//  AppServices.swift
+//  PlayStream
+//
+
+import Foundation
+
+/// The composition root. Every external service is created once here and handed to
+/// view models behind a protocol, so a test can supply a double instead.
+struct AppServices {
+    let consoles: ConsoleStore
+    let sessions: SessionStore
+    /// The notes the player wrote about their sessions.
+    let sessionNotes: SessionNoteStore
+    /// The weekly play-time goal the player set.
+    let playTimeGoal: PlayTimeGoalStore
+    let sessionSort: SessionSortStore
+    let preferences: PreferencesStore
+    let discovery: ConsoleDiscovering
+    let probe: ConsoleProbing
+    let pairingEngine: PairingEngineProviding
+    let pairing: ConsolePairingService
+    let streamEngine: StreamEngineProviding
+    let streamQuality: StreamQualityStore
+    let audioSettings: AudioSettingsStore
+    let appPreferences: AppPreferencesStore
+    let appLock: AppLockAuthenticating
+    let inputTransport: InputTransport
+    let controllerSettings: ControllerSettingsStore
+    let virtualLayouts: VirtualControllerLayoutStore
+    /// The named layouts the user saved, to put on another console.
+    let virtualPresets: VirtualControllerPresetStore
+    let controllers: ControllerManager
+    let backup: BackupService
+    let widgetStatus: ConsoleStatusWidgetStore
+    /// Keeps the sessions widget in step with the history.
+    let recentSessionsWidget: RecentSessionsWidgetSync
+
+    static let live: AppServices = {
+        // The engine this build was made with. With chiaki-ng linked, streaming and
+        // controller input go to it; without it, both report that plainly instead of
+        // pretending to reach a console. Pairing is unchanged either way: the
+        // registration handshake needs the account identifier the app does not
+        // collect yet.
+        let pairingEngine = StreamEngineFactory.makePairing()
+        let inputTransport = StreamEngineFactory.makeInputTransport()
+        let controllerSettings = ControllerSettingsStore()
+        let virtualLayouts = VirtualControllerLayoutStore()
+        let virtualPresets = VirtualControllerPresetStore()
+        let audioSettings = AudioSettingsStore()
+        let appPreferences = AppPreferencesStore()
+        let consoles = ConsoleStore()
+        let sessions = SessionStore()
+        let streamQuality = StreamQualityStore()
+        let widgetStatus = ConsoleStatusWidgetStore()
+
+        return AppServices(
+            consoles: consoles,
+            sessions: sessions,
+            sessionNotes: SessionNoteStore(),
+            playTimeGoal: PlayTimeGoalStore(),
+            sessionSort: SessionSortStore(),
+            preferences: PreferencesStore(),
+            discovery: SSDPDiscoveryService(),
+            probe: ConsoleProbe(),
+            pairingEngine: pairingEngine,
+            pairing: ConsolePairingService(engine: pairingEngine),
+            streamEngine: StreamEngineFactory.makeStreaming(),
+            streamQuality: streamQuality,
+            audioSettings: audioSettings,
+            appPreferences: appPreferences,
+            appLock: BiometricAppLock(),
+            inputTransport: inputTransport,
+            controllerSettings: controllerSettings,
+            virtualLayouts: virtualLayouts,
+            virtualPresets: virtualPresets,
+            controllers: ControllerManager(
+                settingsStore: controllerSettings,
+                transport: inputTransport,
+                appPreferences: appPreferences
+            ),
+            backup: BackupService(
+                consoles: consoles,
+                sessions: sessions,
+                quality: streamQuality,
+                audio: audioSettings,
+                preferences: appPreferences,
+                controllerSettings: controllerSettings,
+                layouts: virtualLayouts
+            ),
+            widgetStatus: widgetStatus,
+            recentSessionsWidget: RecentSessionsWidgetSync(sessions: sessions)
+        )
+    }()
+}

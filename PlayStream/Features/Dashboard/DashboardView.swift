@@ -1,0 +1,502 @@
+//
+//  DashboardView.swift
+//  PlayStream
+//
+
+import SwiftUI
+
+struct DashboardView: View {
+    @StateObject private var model = DashboardViewModel()
+
+    @EnvironmentObject private var consoleStore: ConsoleStore
+    /// True once a quick action may open its screen: the dashboard is showing
+    /// and the lock, if one is on, has been passed.
+    @Environment(\.deliversQuickActions) private var deliversQuickActions
+    @ObservedObject private var quickActions = QuickActionRouter.shared
+
+    @State private var showingDiscovery = false
+    @State private var showingSettings = false
+    @State private var showingSessionHistory = false
+    @State private var showingPlayTime = false
+    @State private var showingDiagnostics = false
+    @State private var showingSwitcher = false
+
+    var body: some View {
+        ZStack {
+            AppBackground()
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    header
+                    heroSection
+                    quickChips
+                    diagnosticsRow
+                    sessionsSection
+                    disclaimer
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 4)
+                .padding(.bottom, 28)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .task {
+            model.start()
+        }
+        .navigationDestination(for: ConsoleProfile.self) { profile in
+            ConsoleDetailView(profileID: profile.id)
+        }
+        .navigationDestination(for: SessionRecord.self) { record in
+            SessionDetailView(recordID: record.id)
+        }
+        .sheet(isPresented: $showingDiscovery) {
+            NavigationStack {
+                ConsoleDiscoveryView()
+            }
+        }
+        .sheet(isPresented: $showingSettings) {
+            SettingsSheet()
+        }
+        .sheet(isPresented: $showingSessionHistory) {
+            SessionHistorySheet()
+        }
+        .sheet(isPresented: $showingPlayTime) {
+            NavigationStack {
+                PlayTimeView()
+            }
+        }
+        .sheet(isPresented: $showingDiagnostics) {
+            DiagnosticsView(console: model.activeConsole)
+        }
+        .sheet(isPresented: $showingSwitcher) {
+            ConsoleSwitcherView()
+        }
+        .fullScreenCover(item: $model.playerConsole) { console in
+            PlayerView(console: console)
+        }
+        .onAppear {
+            handleQuickAction()
+        }
+        .onChange(of: quickActions.pending) { _ in
+            handleQuickAction()
+        }
+        .onChange(of: deliversQuickActions) { _ in
+            handleQuickAction()
+        }
+        .alert(
+            model.connectMessage?.title ?? "PlayStream",
+            isPresented: connectAlertBinding,
+            presenting: model.connectMessage
+        ) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { message in
+            Text(message.message)
+        }
+    }
+
+    // MARK: - Header
+
+    private var header: some View {
+        HStack(alignment: .center) {
+            Text("PlayStream")
+                .font(Typography.wordmark)
+                .tracking(-1.2)
+                .foregroundStyle(Palette.textPrimary)
+
+            Spacer()
+
+            GlassCircleButton(
+                systemImage: "gearshape.fill",
+                accessibilityLabel: "Settings"
+            ) {
+                showingSettings = true
+            }
+        }
+        .padding(.top, 6)
+    }
+
+    // MARK: - Hero
+
+    @ViewBuilder
+    private var heroSection: some View {
+        if let console = model.activeConsole {
+            consoleHero(console)
+        } else {
+            emptyHero
+        }
+    }
+
+    private func consoleHero(_ console: ConsoleProfile) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            ZStack(alignment: .topTrailing) {
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack(spacing: 8) {
+                        Text("LAST CONSOLE")
+                            .font(Typography.micro)
+                            .tracking(1.7)
+                            .foregroundStyle(Palette.textSecondary)
+
+                        Spacer(minLength: 4)
+
+                        Button {
+                            showingSwitcher = true
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.system(size: 10, weight: .bold))
+                                Text("Switch")
+                                    .font(.system(size: 12, weight: .semibold))
+                            }
+                            .foregroundStyle(Palette.accent)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(Palette.accent.opacity(0.14))
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(Palette.accent.opacity(0.35), lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Choose which console the dashboard shows")
+                    }
+
+                    NavigationLink(value: console) {
+                        HStack(spacing: 6) {
+                            Text(console.name)
+                                .font(.system(size: 30, weight: .bold))
+                                .tracking(-0.9)
+                                .foregroundStyle(Palette.textPrimary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.6)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(Palette.textTertiary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(console.name), console details")
+
+                    HStack(spacing: 3) {
+                        StatusDot(color: statusColor, isPulsing: model.isChecking)
+                        Text(model.statusText)
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(Palette.textSecondary)
+                            .lineLimit(1)
+                    }
+
+                    HStack(spacing: 6) {
+                        Image(systemName: model.isRemote ? "globe" : "house.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                        Text(model.routeLabel)
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    .foregroundStyle(Palette.textSecondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(Palette.well))
+                    .overlay(Capsule().strokeBorder(Palette.border, lineWidth: 1))
+                    .accessibilityLabel("Route: \(model.routeLabel)")
+                }
+                .padding(.trailing, 96)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                ConsoleSilhouette()
+                    .frame(width: 104, height: 118)
+                    .padding(.top, 2)
+            }
+
+            HStack(alignment: .center, spacing: 14) {
+                Button {
+                    Task { await model.connect() }
+                } label: {
+                    HStack(spacing: 10) {
+                        if model.isConnecting {
+                            ProgressView()
+                                .tint(.white)
+                        } else {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 17, weight: .bold))
+                        }
+                        Text(model.isConnecting ? "Connecting" : "Connect")
+                    }
+                }
+                .buttonStyle(PrimaryActionButtonStyle(isEnabled: !model.isConnecting))
+                .disabled(model.isConnecting)
+
+                QualityRingView(quality: model.quality, subtitle: model.latencyLabel)
+                    .frame(width: 78)
+            }
+        }
+        .padding(22)
+        .background(
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(Palette.card)
+        )
+        .overlay(alignment: .topTrailing) {
+            RadialGradient(
+                colors: [Palette.accent.opacity(0.20), Color.clear],
+                center: .topTrailing,
+                startRadius: 2,
+                endRadius: 230
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .allowsHitTesting(false)
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .strokeBorder(Palette.border, lineWidth: 1)
+        )
+    }
+
+    private var emptyHero: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("GET STARTED")
+                .font(Typography.micro)
+                .tracking(1.7)
+                .foregroundStyle(Palette.textSecondary)
+
+            Text("No console yet")
+                .font(.system(size: 30, weight: .bold))
+                .tracking(-0.9)
+                .foregroundStyle(Palette.textPrimary)
+
+            Text("PlayStream searches the network this iPhone is on with a standard discovery request. A console is added only once it answers.")
+                .font(Typography.body)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button {
+                showingDiscovery = true
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "dot.radiowaves.left.and.right")
+                        .font(.system(size: 17, weight: .bold))
+                    Text("Scan for consoles")
+                }
+            }
+            .buttonStyle(PrimaryActionButtonStyle())
+            .padding(.top, 10)
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .fill(Palette.card)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .strokeBorder(Palette.border, lineWidth: 1)
+        )
+    }
+
+    // MARK: - Quick settings
+
+    private var quickChips: some View {
+        HStack(spacing: 12) {
+            QuickChip(
+                icon: "display",
+                title: model.resolutionLabel,
+                caption: "Resolution"
+            )
+            QuickChip(
+                icon: "speedometer",
+                title: model.frameRateLabel,
+                caption: "fps"
+            )
+            QuickChip(
+                icon: "gamecontroller.fill",
+                title: model.controllerName,
+                caption: model.controllerCaption
+            )
+        }
+    }
+
+    // MARK: - Diagnostics
+
+    private var diagnosticsRow: some View {
+        Button {
+            showingDiagnostics = true
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "waveform.path.ecg")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Palette.accent)
+                    .frame(width: 24)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Connection diagnostics")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Palette.textPrimary)
+                    Text("Latency, route and a full test")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Palette.textSecondary)
+                }
+
+                Spacer(minLength: 8)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Palette.textTertiary)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(Palette.card)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(Palette.border, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Sessions
+
+    private var sessionsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionTitleRow(title: "Recent sessions", actionTitle: "See all", action: {
+                showingSessionHistory = true
+            })
+
+            if model.recentSessions.isEmpty {
+                EmptyStateCard(
+                    icon: "clock.arrow.circlepath",
+                    title: "No sessions yet",
+                    message: "Sessions you stream will appear here with the game and how long you played."
+                )
+            } else {
+                ForEach(model.recentSessions) { record in
+                    NavigationLink(value: record) {
+                        SessionRow(record: record)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private var disclaimer: some View {
+        Text("Independent app. Not affiliated with Sony Interactive Entertainment.")
+            .font(.system(size: 12))
+            .foregroundStyle(Palette.textTertiary)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.top, 4)
+    }
+
+    // MARK: - Quick actions
+
+    /// Opens the screen the icon's quick action names. The action is taken once,
+    /// so one tap opens one screen, and one picked while the app is locked is
+    /// left for after the lock has been passed.
+    private func handleQuickAction() {
+        guard deliversQuickActions else { return }
+        guard let action = quickActions.take() else { return }
+
+        switch action {
+        case .pinnedConsole:
+            // The dashboard is about the pinned console, so it is the one it
+            // shows when the app opens on it.
+            if let pinned = consoleStore.pinned {
+                consoleStore.markActive(id: pinned.id)
+                model.refresh()
+            }
+        case .recentSessions:
+            showingSessionHistory = true
+        case .playTime:
+            showingPlayTime = true
+        }
+    }
+
+    // MARK: - Helpers
+
+    private var statusColor: Color {
+        switch model.statusTone {
+        case .positive: return Palette.accent
+        case .negative: return Palette.warning
+        case .neutral: return Palette.textTertiary
+        }
+    }
+
+    private var connectAlertBinding: Binding<Bool> {
+        Binding(
+            get: { model.connectMessage != nil },
+            set: { isPresented in
+                if !isPresented {
+                    model.connectMessage = nil
+                }
+            }
+        )
+    }
+}
+
+struct SessionRow: View {
+    var record: SessionRecord
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [Palette.cardElevated, Palette.well],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                Image(systemName: "gamecontroller.fill")
+                    .font(.system(size: 18, weight: .regular))
+                    .foregroundStyle(Palette.accent.opacity(0.85))
+            }
+            .frame(width: 56, height: 56)
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(Palette.border, lineWidth: 1)
+            )
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(record.title)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Palette.textPrimary)
+                    .lineLimit(1)
+                Text(record.whenLabel)
+                    .font(.system(size: 14))
+                    .foregroundStyle(Palette.textSecondary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 8)
+
+            Image(systemName: "chevron.right")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Palette.textTertiary)
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(Palette.card)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(Palette.border, lineWidth: 1)
+        )
+        .accessibilityElement(children: .combine)
+    }
+}
+
+#Preview {
+    NavigationStack {
+        DashboardView()
+    }
+    .environmentObject(AppServices.live.consoles)
+    .environmentObject(AppServices.live.sessions)
+    .environmentObject(AppServices.live.preferences)
+    .environmentObject(AppServices.live.pairing)
+    .preferredColorScheme(.dark)
+}
