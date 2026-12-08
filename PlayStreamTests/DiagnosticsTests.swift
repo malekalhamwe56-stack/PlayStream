@@ -39,7 +39,7 @@ struct LatencyHistoryTests {
         history.record(0.030, at: start.addingTimeInterval(2))
         history.record(0.020, at: start.addingTimeInterval(4))
 
-        #expect(history.jitter == 0.015)
+        #expect(abs((history.jitter ?? 0) - 0.015) < 0.000_001)
     }
 
     @Test func theWindowKeepsOnlyTheLastMinute() {

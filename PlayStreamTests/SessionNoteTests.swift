@@ -35,6 +35,8 @@ struct SessionNoteTests {
     }
 
     @Test func aNoteIsKeptTrimmedForTheNextLaunch() throws {
+        // One record for the whole test: each read of `record` makes a new ID.
+        let record = self.record
         let defaults = makeDefaults()
         let notes = SessionNoteStore(defaults: defaults)
 
@@ -46,6 +48,7 @@ struct SessionNoteTests {
     }
 
     @Test func editingANoteReplacesIt() {
+        let record = self.record
         let notes = SessionNoteStore(defaults: makeDefaults())
 
         notes.set("First go", for: record.id)
@@ -55,6 +58,7 @@ struct SessionNoteTests {
     }
 
     @Test func aNoteOfNothingRemovesIt() {
+        let record = self.record
         let defaults = makeDefaults()
         let notes = SessionNoteStore(defaults: defaults)
 
@@ -66,6 +70,7 @@ struct SessionNoteTests {
     }
 
     @Test func removingANoteLeavesItRemoved() {
+        let record = self.record
         let defaults = makeDefaults()
         let notes = SessionNoteStore(defaults: defaults)
 
@@ -88,6 +93,7 @@ struct SessionNoteTests {
     }
 
     @Test func aNoteIsLeftOutOfTheSharedSummary() throws {
+        let record = self.record
         let notes = SessionNoteStore(defaults: makeDefaults())
         notes.set("Aim assist off, much better.", for: record.id)
 

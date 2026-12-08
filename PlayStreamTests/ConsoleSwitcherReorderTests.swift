@@ -14,13 +14,13 @@ struct ConsoleSwitcherReorderTests {
 
     private func addThree(to store: ConsoleStore) -> (living: ConsoleProfile, bedroom: ConsoleProfile, office: ConsoleProfile) {
         let living = store.add(
-            ConsoleProfile(name: "Living room", model: .playStation5, host: "192.168.1.42")
+            ConsoleProfile(name: "Living room", model: .playStation5, host: "192.168.1.42", savedAt: Date(timeIntervalSince1970: 1_000))
         )
         let bedroom = store.add(
-            ConsoleProfile(name: "Bedroom", model: .playStation4, host: "192.168.1.77")
+            ConsoleProfile(name: "Bedroom", model: .playStation4, host: "192.168.1.77", savedAt: Date(timeIntervalSince1970: 2_000))
         )
         let office = store.add(
-            ConsoleProfile(name: "Office", model: .playStation5, host: "192.168.1.91")
+            ConsoleProfile(name: "Office", model: .playStation5, host: "192.168.1.91", savedAt: Date(timeIntervalSince1970: 3_000))
         )
         return (living, bedroom, office)
     }

@@ -321,7 +321,16 @@ struct PlayTimeComparisonTests {
 
         #expect(earlier.end == current.start)
         #expect(earlier.start < earlier.end)
-        #expect(earlier.contains(current.start) == false)
+
+        // The first instant of this week counts for this week only.
+        let records = [
+            makeRecord(startedAt: current.start, duration: 50 * 60),
+            makeRecord(startedAt: lastWeekMoment, duration: 10 * 60)
+        ]
+        let comparison = try #require(
+            PlayTimeComparison.make(records: records, period: .week, now: now, calendar: calendar)
+        )
+        #expect(comparison.previousDuration == 10 * 60)
         #expect(PlayTimePeriod.all.previousInterval(now: now, calendar: calendar) == nil)
     }
 

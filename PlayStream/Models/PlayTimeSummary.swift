@@ -142,7 +142,9 @@ struct PlayTimeComparison: Equatable {
     ) -> PlayTimeComparison? {
         guard let earlier = period.previousInterval(now: now, calendar: calendar) else { return nil }
 
-        let before = records.filter { earlier.contains($0.startedAt) }
+        // A DateInterval counts its end as inside it, and that instant already
+        // belongs to the current period.
+        let before = records.filter { earlier.contains($0.startedAt) && $0.startedAt < earlier.end }
         guard before.isEmpty == false else { return nil }
 
         let current = records.filter { period.contains($0.startedAt, now: now, calendar: calendar) }
@@ -248,8 +250,8 @@ struct PlayTimeSummary: Equatable {
     static func durationLabel(_ duration: TimeInterval) -> String {
         guard duration > 0 else { return "0 min" }
 
+        if duration < 60 { return "< 1 min" }
         let minutes = Int((duration / 60).rounded())
-        if minutes == 0 { return "< 1 min" }
         if minutes < 60 { return "\(minutes) min" }
 
         let hours = minutes / 60

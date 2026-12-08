@@ -12,7 +12,7 @@ struct NALUnitParserTests {
     /// A one-byte H.264 SPS and PPS, and a keyframe and non-keyframe slice.
     private let sps = Data([0x67, 0x42, 0x00, 0x1E])
     private let pps = Data([0x68, 0xCE, 0x3C, 0x80])
-    private let keyframe = Data([0x65, 0x88, 0x84, 0x00])
+    private let keyframe = Data([0x65, 0x88, 0x84, 0x80])
     private let slice = Data([0x41, 0x9A, 0x02, 0x10])
 
     private func annexB(_ units: [Data]) -> Data {
