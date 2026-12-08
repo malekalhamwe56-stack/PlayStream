@@ -59,7 +59,9 @@ struct SessionSortOrderTests {
         #expect(sorted.count == original.count)
         #expect(Set(sorted.map { $0.id }) == Set(original.map { $0.id }))
         #expect(original.map { $0.title } == ["Older long", "Newer short", "Middle"])
-        #expect(sorted.map { $0.duration } == [90 * 60, 40 * 60, 10 * 60])
+        // Typed on its own line: inside the macro the compiler gives up on it.
+        let longestToShortest: [TimeInterval] = [90 * 60, 40 * 60, 10 * 60]
+        #expect(sorted.map { $0.duration } == longestToShortest)
     }
 
     @Test func anEmptyHistorySortsToNothing() {

@@ -6,6 +6,7 @@
 #if canImport(ChiakiKit)
 
 import ChiakiKit
+import Foundation
 
 /// The engine library has to be initialised once before streaming, registration,
 /// discovery or wake-up. Reading `isReady` does that, and only once.
