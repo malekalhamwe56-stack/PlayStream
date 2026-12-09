@@ -45,9 +45,12 @@ The library is built and kept in the repository, the app's target links it throu
 `Streaming/ChiakiEngine.swift` against it and links `libChiakiKit.a`: the app says
 chiaki-ng is linked, and the player asks it for a stream.
 
-## What still has to happen before a console streams
+## Pairing
 
-**Pairing.** chiaki-ng's registration handshake needs the account identifier that
-comes from a PlayStation Network sign-in. PlayStream does not sign in to PSN, so
-there is no registration key to connect with yet. Until that exists, the engine
-is linked but a console cannot be registered, and the pairing screen says so.
+chiaki-ng's registration handshake needs the account identifier that comes from a
+PlayStation Network sign-in. PlayStream signs in to PSN on Sony's own page, under
+**Settings › PlayStation Network**, keeps only the account identifier it gets back
+in the Keychain, and sends it nowhere but the console's own registration. With an
+account signed in, **Pair this console** in Console Details runs the real handshake:
+the console shows eight digits, they are sent with the identifier, and the console's
+registration key is written to the Keychain.

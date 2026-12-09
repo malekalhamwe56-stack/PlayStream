@@ -52,6 +52,17 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             ARCHS=arm64
 
+      - name: Build the tests against the app
+        run: |
+          xcodebuild build-for-testing \
+            -project PlayStream.xcodeproj \
+            -scheme PlayStream \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            ARCHS=arm64
+
       - name: Say what the build made
         run: |
           ls build/DerivedData/Build/Products/Debug-iphonesimulator
