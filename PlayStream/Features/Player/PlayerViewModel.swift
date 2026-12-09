@@ -260,6 +260,14 @@ final class PlayerViewModel: ObservableObject, StreamingEngineDelegate {
         engine.resumeAfterDecision()
     }
 
+    /// Tries the console again now rather than waiting out the engine's backoff,
+    /// with the attempt count starting over. A failed attempt leaves the automatic
+    /// ones running.
+    func reconnectNow() {
+        engine.reconnectNow()
+        revealOverlay()
+    }
+
     /// Ends the session from the resume-or-end prompt.
     func endAfterDecision() {
         engine.stop()

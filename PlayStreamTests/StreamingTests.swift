@@ -253,3 +253,119 @@ struct StreamEngineDetailTests {
         #expect(PerformanceOverlayPage.engine.title == "chiaki-ng")
     }
 }
+
+
+/// Counts how many sessions the engine asked the transport to open.
+private actor SessionRequestCounter {
+    private(set) var count = 0
+
+    func increment() {
+        count += 1
+    }
+}
+
+/// A transport that never connects, so every attempt fails at once.
+private struct RefusingStreamEngine: StreamEngineProviding {
+    let counter: SessionRequestCounter
+
+    var capability: StreamingCapability {
+        .available(engineName: "Test engine")
+    }
+
+    var qualityOptions: StreamQualityOptions {
+        .unavailable
+    }
+
+    func start(console: ConsoleProfile, quality: StreamQualitySettings) async throws -> StreamSession {
+        await counter.increment()
+        throw StreamingError.transportFailed("The console did not answer.")
+    }
+}
+
+struct ReconnectNowTests {
+    private let console = ConsoleProfile(name: "Living room", model: .playStation5, host: "192.168.1.42")
+
+    /// A backoff so long the automatic attempt would never fire during a test.
+    private let longBackoff = ConnectionPolicy(
+        probeTimeout: 1,
+        connectTimeout: 1,
+        maximumReconnectAttempts: 3,
+        backoffBase: 30,
+        maximumBackoff: 30
+    )
+
+    /// A backoff short enough for the automatic attempts to run through in a test.
+    private let shortBackoff = ConnectionPolicy(
+        probeTimeout: 1,
+        connectTimeout: 1,
+        maximumReconnectAttempts: 3,
+        backoffBase: 0.05,
+        maximumBackoff: 0.05
+    )
+
+    /// Polls until the count is reached, for two seconds at most.
+    private func waitForCount(_ counter: SessionRequestCounter, atLeast expected: Int) async -> Int {
+        for _ in 0..<100 {
+            let count = await counter.count
+            if count >= expected { return count }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        return await counter.count
+    }
+
+    @Test func doesNothingWhenNoStreamIsWaitingToReconnect() async {
+        let counter = SessionRequestCounter()
+        let engine = StreamingEngine(
+            transport: RefusingStreamEngine(counter: counter),
+            sessions: nil,
+            policy: longBackoff
+        )
+
+        engine.reconnectNow()
+        try? await Task.sleep(nanoseconds: 100_000_000)
+
+        let count = await counter.count
+        #expect(count == 0)
+    }
+
+    @Test func aManualAttemptDoesNotWaitOutTheBackoff() async {
+        let counter = SessionRequestCounter()
+        let engine = StreamingEngine(
+            transport: RefusingStreamEngine(counter: counter),
+            sessions: nil,
+            policy: longBackoff
+        )
+
+        await engine.start(console: console, quality: StreamQualityOptions.unavailable.recommended)
+        engine.requestReconnect(reason: "The connection to the console was lost.")
+        engine.reconnectNow()
+
+        // The automatic attempt is thirty seconds away, so a second request means
+        // the manual one went straight out.
+        let count = await waitForCount(counter, atLeast: 2)
+        #expect(count == 2)
+        engine.stop()
+    }
+
+    @Test func aFailedManualAttemptLeavesTheAutomaticOnesRunning() async {
+        let counter = SessionRequestCounter()
+        let engine = StreamingEngine(
+            transport: RefusingStreamEngine(counter: counter),
+            sessions: nil,
+            policy: shortBackoff
+        )
+
+        await engine.start(console: console, quality: StreamQualityOptions.unavailable.recommended)
+        engine.requestReconnect(reason: "The connection to the console was lost.")
+        engine.reconnectNow()
+
+        // The first connect, the manual attempt and the three automatic ones that
+        // follow it. After that the engine asks the player and stops on its own.
+        let reached = await waitForCount(counter, atLeast: 5)
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        let settled = await counter.count
+        #expect(reached == 5)
+        #expect(settled == 5)
+        engine.stop()
+    }
+}

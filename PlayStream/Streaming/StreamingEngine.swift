@@ -44,6 +44,10 @@ final class StreamingEngine {
     private var currentQuality: StreamQualitySettings?
     private var reconnectAttempts = 0
     private var reconnectTask: Task<Void, Never>?
+    /// The attempt a player asked for while the engine was waiting out its
+    /// backoff. It is separate from `reconnectTask` because the attempt itself
+    /// cancels that one when it starts.
+    private var immediateReconnectTask: Task<Void, Never>?
     /// Set while a session is being torn down, so a cancelled task does not look
     /// like an interruption and try to pick the console up again.
     private var isStopping = false
@@ -135,7 +139,15 @@ final class StreamingEngine {
                 timeout: timeout
             )
         } catch {
-            report(.failed(Self.message(for: error)))
+            let message = Self.message(for: error)
+            // A reconnect that fails goes back into the automatic attempts. Only the
+            // first connect, which is not a reconnect, reports the failure and stops.
+            let isReconnecting = stateLock.sync { reconnectAttempts > 0 }
+            if isReconnecting {
+                requestReconnect(reason: message)
+            } else {
+                report(.failed(message))
+            }
             return
         }
 
@@ -281,11 +293,58 @@ final class StreamingEngine {
         }
     }
 
+    /// Tries the console again now, instead of waiting out the backoff the engine
+    /// is in the middle of, and begins the attempts again from the first one.
+    ///
+    /// Only acts while the engine is waiting to pick the stream up. If this attempt
+    /// does not succeed, the automatic attempts carry on rather than leaving the
+    /// player at a dead end.
+    func reconnectNow() {
+        var console: ConsoleProfile?
+        var quality: StreamQualitySettings?
+        var isWaiting = false
+
+        stateLock.sync {
+            guard case .reconnecting = phase else { return }
+            isWaiting = true
+            // The wait between attempts is dropped, and the count starts over.
+            reconnectAttempts = 0
+            reconnectTask?.cancel()
+            reconnectTask = nil
+            console = currentConsole
+            quality = currentQuality
+        }
+
+        guard isWaiting, let console, let quality else { return }
+
+        // Leaving the reconnecting phase at once hides the button, so a second tap
+        // cannot start another attempt while this one is still opening.
+        report(.connecting)
+        immediateReconnectTask?.cancel()
+        immediateReconnectTask = Task { [weak self] in
+            guard let self else { return }
+            await self.start(console: console, quality: quality)
+
+            // A manual attempt that failed leaves the automatic ones running.
+            var failure: String?
+            self.stateLock.sync {
+                if case .failed(let message) = self.phase {
+                    failure = message
+                }
+            }
+            if let failure {
+                self.requestReconnect(reason: failure)
+            }
+        }
+    }
+
     func stop() {
         task?.cancel()
         task = nil
         reconnectTask?.cancel()
         reconnectTask = nil
+        immediateReconnectTask?.cancel()
+        immediateReconnectTask = nil
         decoder.invalidate()
         audioDecoder.invalidate()
         audioOutput.stop()

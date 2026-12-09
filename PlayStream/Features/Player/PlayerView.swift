@@ -31,6 +31,7 @@ struct PlayerView: View {
                 unavailableOverlay
             } else {
                 statusOverlay
+                reconnectOverlay
                 decisionOverlay
                 if model.isOverlayVisible {
                     controls
@@ -240,12 +241,6 @@ struct PlayerView: View {
             Spacer()
 
             switch model.phase {
-            case .reconnecting(let attempt):
-                banner(
-                    tint: Palette.warning,
-                    text: "Connection lost — trying again (attempt \(attempt))",
-                    showsProgress: true
-                )
             case .ended(let reason), .failed(let reason):
                 banner(tint: Palette.danger, text: reason, showsProgress: false)
             case .connecting:
@@ -258,6 +253,36 @@ struct PlayerView: View {
         }
         .padding(.horizontal, 20)
         .allowsHitTesting(false)
+    }
+
+    /// Shown while the engine keeps trying to pick the stream up. It sits apart from
+    /// the status banner, which passes touches through, so its button can be tapped.
+    @ViewBuilder
+    private var reconnectOverlay: some View {
+        if case .reconnecting(let attempt) = model.phase {
+            VStack {
+                Spacer()
+
+                VStack(spacing: 12) {
+                    banner(
+                        tint: Palette.warning,
+                        text: "Connection lost — trying again (attempt \(attempt))",
+                        showsProgress: true
+                    )
+
+                    Button {
+                        model.reconnectNow()
+                    } label: {
+                        Text("Reconnect now")
+                    }
+                    .buttonStyle(SecondaryActionButtonStyle())
+                }
+
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            .transition(.opacity)
+        }
     }
 
     /// Shown when the console stayed unreachable past the timeout: the player
