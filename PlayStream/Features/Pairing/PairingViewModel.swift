@@ -23,19 +23,27 @@ final class PairingViewModel: ObservableObject {
     @Published private(set) var stepStates: [PairingStepState] = []
     @Published private(set) var pairingState: ConsolePairingState = .unpaired
     @Published private(set) var isRunning = false
+    /// The eight digits the console shows while it waits to be linked.
+    @Published var code: String = ""
+    /// Set when a sign-in is open, so the sheet can show it.
+    @Published var showingSignIn = false
 
     private let pairing: ConsolePairingService
     private let engine: PairingEngineProviding
+    private let psn: PSNAccountService
+    private var cancellables: Set<AnyCancellable> = []
 
     init(
         consoleID: UUID,
         consoleStore: ConsoleStore = AppServices.live.consoles,
         pairing: ConsolePairingService = AppServices.live.pairing,
-        engine: PairingEngineProviding = AppServices.live.pairingEngine
+        engine: PairingEngineProviding = AppServices.live.pairingEngine,
+        psn: PSNAccountService = AppServices.live.psn
     ) {
         self.consoleID = consoleID
         self.pairing = pairing
         self.engine = engine
+        self.psn = psn
         capability = engine.capability
 
         let profile = consoleStore.profile(withID: consoleID)
@@ -49,10 +57,36 @@ final class PairingViewModel: ObservableObject {
         }
 
         phase = capability.isAvailable ? .ready : .unavailable
+
+        // The sheet follows the sign-in: an account signed in while it is open is
+        // the one the handshake will use.
+        psn.objectWillChange
+            .sink { [weak self] _ in
+                self?.objectWillChange.send()
+            }
+            .store(in: &cancellables)
     }
 
     var isAvailable: Bool {
         capability.isAvailable
+    }
+
+    var isSignedIn: Bool {
+        psn.account != nil
+    }
+
+    var accountSummary: String {
+        psn.summary
+    }
+
+    /// A pairing can only start with an account and eight digits: neither is
+    /// guessed, and a half-typed code is never sent.
+    var canStart: Bool {
+        isAvailable && isSignedIn && isCodeComplete
+    }
+
+    var isCodeComplete: Bool {
+        code.count == 8 && code.allSatisfy { $0.isNumber }
     }
 
     var credentialSummary: String? {
@@ -68,10 +102,23 @@ final class PairingViewModel: ObservableObject {
         }
     }
 
-    /// Runs the engine's handshake. With no engine this never starts: the phase
-    /// stays `unavailable` and nothing is reported as a step.
+    /// Runs the engine's handshake with the account signed in and the digits the
+    /// console shows. With no engine this never starts: the phase stays
+    /// `unavailable` and nothing is reported as a step.
     func start() async {
         guard capability.isAvailable, let console, !isRunning else { return }
+
+        let request = PairingRequest(console: console, code: code, account: psn.account)
+
+        guard request.account != nil else {
+            phase = .failed(PairingError.signInRequired.errorDescription ?? "Sign in first.")
+            return
+        }
+
+        guard request.pin != nil else {
+            phase = .failed(PairingError.invalidCode.errorDescription ?? "The code is not eight digits.")
+            return
+        }
 
         isRunning = true
         defer { isRunning = false }
@@ -80,7 +127,7 @@ final class PairingViewModel: ObservableObject {
         stepStates = stepStates.map { PairingStepState(step: $0.step) }
 
         do {
-            let credential = try await engine.pair(console: console) { [weak self] progress in
+            let credential = try await engine.pair(request) { [weak self] progress in
                 // An engine reports on the main queue so the steps update in order.
                 self?.stepStates = progress.stepStates
             }

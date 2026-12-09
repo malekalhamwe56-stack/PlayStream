@@ -22,15 +22,15 @@ struct PairingCapability: Equatable {
         status == .available
     }
 
-    /// The honest state of this build: registration needs the account identifier
-    /// the app does not collect yet, so the handshake cannot run.
+    /// The honest state of this build: the engine can run the handshake, and the
+    /// account identifier it needs comes from the PlayStation Network sign-in.
     static let unavailable = PairingCapability(
         status: .unavailable,
         headline: "Pairing is not available in this build",
         summary: "Pairing a console needs a console engine to run the registration the console expects. This build cannot run it yet, so it cannot pair.",
         reasons: [
             "A PlayStation console has never documented how a new client registers: the handshake is a console-specific exchange that Sony has not published.",
-            "The engine that can run it, chiaki-ng, asks for the account identifier that comes from signing in to PlayStation Network. PlayStream does not sign in to PSN, so it has nothing to give the handshake.",
+            "The engine that can run it, chiaki-ng, is not linked into this build, so there is nothing to send the console's registration request with.",
             "So no registration step ran, nothing was sent to your console, and nothing on it was changed."
         ]
     )
@@ -52,6 +52,8 @@ enum PairingError: LocalizedError, Equatable {
     case credentialsExpired
     case keychainUnavailable(String)
     case cancelled
+    case signInRequired
+    case invalidCode
 
     var errorDescription: String? {
         switch self {
@@ -67,6 +69,10 @@ enum PairingError: LocalizedError, Equatable {
             return "The pairing data could not be written to the Keychain: \(detail)"
         case .cancelled:
             return "Pairing was cancelled."
+        case .signInRequired:
+            return "No PlayStation Network account is signed in on this iPhone, so the console has nothing to register against. Sign in under Settings › PlayStation Network, then pair again."
+        case .invalidCode:
+            return "The code has to be the eight digits the console shows while it waits to be linked."
         }
     }
 }

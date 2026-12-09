@@ -48,7 +48,7 @@ final class StubPairingEngine: PairingEngineProviding {
     }
 
     func pair(
-        console: ConsoleProfile,
+        _ request: PairingRequest,
         onProgress: @escaping (PairingProgress) -> Void
     ) async throws -> PairingCredential {
         var states = declaredSteps.map { PairingStepState(step: $0) }
@@ -255,7 +255,8 @@ struct PairingFlowTests {
             consoleID: console.id,
             consoleStore: consoles,
             pairing: pairing,
-            engine: engine
+            engine: engine,
+            psn: TestPSNAccount.signedIn()
         )
 
         #expect(model.phase == .unavailable)
@@ -294,12 +295,14 @@ struct PairingFlowTests {
             consoleID: console.id,
             consoleStore: consoles,
             pairing: pairing,
-            engine: engine
+            engine: engine,
+            psn: TestPSNAccount.signedIn()
         )
 
         #expect(model.phase == .ready)
         #expect(model.stepStates.count == 2)
 
+        model.code = "12345678"
         await model.start()
 
         #expect(model.phase == .finished)
@@ -329,9 +332,11 @@ struct PairingFlowTests {
             consoleID: console.id,
             consoleStore: consoles,
             pairing: pairing,
-            engine: engine
+            engine: engine,
+            psn: TestPSNAccount.signedIn()
         )
 
+        model.code = "12345678"
         await model.start()
 
         #expect(model.phase == .failed("The console rejected the registration: signature mismatch"))

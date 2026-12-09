@@ -32,10 +32,14 @@ enum StreamEngineFactory {
         #endif
     }
 
-    /// Registration needs the account identifier the app does not collect yet, so
-    /// pairing keeps reporting that plainly rather than half-running a handshake.
+    /// Registration is chiaki-ng's own handshake, run with the account identifier
+    /// the PlayStation Network sign-in left in the Keychain.
     static func makePairing() -> PairingEngineProviding {
-        UnavailablePairingEngine()
+        #if canImport(ChiakiKit)
+        return ChiakiPairingEngine()
+        #else
+        return UnavailablePairingEngine()
+        #endif
     }
 }
 
@@ -442,6 +446,189 @@ final class ChiakiSession {
         timer.resume()
         statisticsTimer = timer
     }
+}
+
+// MARK: - Registration
+
+/// chiaki-ng's registration handshake. The console is put into its link mode,
+/// the eight digits it shows are sent with the account identifier from the PSN
+/// sign-in, and the console answers with the keys it will accept next time.
+struct ChiakiPairingEngine: PairingEngineProviding {
+    var capability: PairingCapability {
+        .available(engineName: "chiaki-ng")
+    }
+
+    func steps(for console: ConsoleProfile) -> [PairingStep] {
+        [
+            PairingStep(id: "account", title: "PlayStation Network account"),
+            PairingStep(id: "code", title: "The eight digits on \(console.name)"),
+            PairingStep(id: "handshake", title: "The console's answer"),
+            PairingStep(id: "keychain", title: "The registration key in the Keychain")
+        ]
+    }
+
+    func pair(
+        _ request: PairingRequest,
+        onProgress: @escaping (PairingProgress) -> Void
+    ) async throws -> PairingCredential {
+        var states = steps(for: request.console).map { PairingStepState(step: $0) }
+        func report(_ index: Int, _ status: PairingStepStatus) {
+            states[index].status = status
+            onProgress(PairingProgress(stepStates: states))
+        }
+
+        // Nothing is sent before there is an account to register against.
+        guard let account = request.account,
+              let identifier = account.identifierBytes,
+              identifier.count == 8
+        else {
+            let message = PairingError.signInRequired.errorDescription ?? "Sign in first."
+            report(0, .failed(message))
+            throw PairingError.signInRequired
+        }
+        report(0, .succeeded)
+
+        guard let pin = request.pin else {
+            let message = PairingError.invalidCode.errorDescription ?? "The code is not eight digits."
+            report(1, .failed(message))
+            throw PairingError.invalidCode
+        }
+        report(1, .succeeded)
+
+        report(2, .running)
+        let keys = try await ChiakiRegistration.run(
+            console: request.console,
+            pin: pin,
+            identifier: identifier
+        )
+        report(2, .succeeded)
+
+        report(3, .running)
+        let credential = PairingCredential(
+            registrationKey: keys,
+            accountIdentifier: account.accountIdentifier,
+            accountOnlineName: account.onlineName,
+            consoleHost: request.console.host,
+            issuedAt: Date(),
+            expiresAt: nil
+        )
+        report(3, .succeeded)
+
+        return credential
+    }
+}
+
+/// One registration, waited on from the task that asked for it: chiaki's own
+/// thread calls back once, and the answer is carried to that task.
+private enum ChiakiRegistration {
+    /// The registration key the console issued and the key that protects the
+    /// stream, sixteen bytes each, in the order the session reads them.
+    static func run(console: ConsoleProfile, pin: UInt32, identifier: Data) async throws -> Data {
+        let waiter = RegistrationWaiter()
+        let isPS5 = console.model != .playStation4
+        let bytes = [UInt8](identifier)
+
+        let handle: OpaquePointer? = console.host.withCString { host in
+            bytes.withUnsafeBufferPointer { account in
+                ck_regist_start(
+                    host,
+                    isPS5,
+                    account.baseAddress,
+                    pin,
+                    registrationCallback,
+                    Unmanaged.passRetained(waiter).toOpaque()
+                )
+            }
+        }
+
+        guard let handle else {
+            throw PairingError.engineUnavailable(
+                "chiaki-ng could not start the registration with \(console.name), so nothing was sent."
+            )
+        }
+        waiter.attach(handle)
+
+        let registered = try await waiter.wait()
+
+        var keys = Data()
+        withUnsafeBytes(of: registered.regist_key) { keys.append(contentsOf: $0) }
+        withUnsafeBytes(of: registered.rp_key) { keys.append(contentsOf: $0) }
+        return keys
+    }
+}
+
+/// The answer chiaki's registration thread gives, held until the task that
+/// started it asks for it.
+private final class RegistrationWaiter {
+    private let queue = DispatchQueue(label: "app.playstream.chiaki.regist")
+    private var handle: OpaquePointer?
+    private var answer: Result<CKRegisteredHost, Error>?
+    private var waiting: CheckedContinuation<CKRegisteredHost, Error>?
+
+    func attach(_ handle: OpaquePointer) {
+        queue.sync {
+            self.handle = handle
+        }
+    }
+
+    func wait() async throws -> CKRegisteredHost {
+        try await withCheckedThrowingContinuation { continuation in
+            queue.sync {
+                if let answer {
+                    self.answer = nil
+                    continuation.resume(with: answer)
+                } else {
+                    waiting = continuation
+                }
+            }
+        }
+    }
+
+    /// Called from chiaki's own thread. The registration is freed off that
+    /// thread, because destroying it joins the thread it would be running on.
+    func finish(_ result: Result<CKRegisteredHost, Error>) {
+        var continuation: CheckedContinuation<CKRegisteredHost, Error>?
+        var finishedHandle: OpaquePointer?
+
+        queue.sync {
+            finishedHandle = handle
+            handle = nil
+            if let waiting {
+                self.waiting = nil
+                continuation = waiting
+            } else {
+                answer = result
+            }
+        }
+
+        continuation?.resume(with: result)
+
+        if let finishedHandle {
+            DispatchQueue.global(qos: .utility).async {
+                ck_regist_destroy(finishedHandle)
+            }
+        }
+    }
+}
+
+/// chiaki's registration callback, which reports once and releases the waiter.
+private func registrationCallback(
+    _ user: UnsafeMutableRawPointer?,
+    _ success: Bool,
+    _ host: UnsafePointer<CKRegisteredHost>?,
+    _ error: UnsafePointer<CChar>?
+) {
+    guard let user else { return }
+    let waiter = Unmanaged<RegistrationWaiter>.fromOpaque(user).takeRetainedValue()
+
+    if success, let host {
+        waiter.finish(.success(host.pointee))
+        return
+    }
+
+    let detail = error.map { String(cString: $0) }
+        ?? "the console did not answer the registration."
+    waiter.finish(.failure(PairingError.registrationRejected(detail)))
 }
 
 #endif

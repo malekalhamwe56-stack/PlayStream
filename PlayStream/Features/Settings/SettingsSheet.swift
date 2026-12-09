@@ -13,9 +13,11 @@ struct SettingsSheet: View {
     @EnvironmentObject private var audioSettings: AudioSettingsStore
     @EnvironmentObject private var appPreferences: AppPreferencesStore
     @EnvironmentObject private var connectionLog: ConnectionLogStore
+    @EnvironmentObject private var psn: PSNAccountService
     @Environment(\.dismiss) private var dismiss
 
     @State private var showingRemoveAll = false
+    @State private var showingPSNSignIn = false
 
     var body: some View {
         NavigationStack {
@@ -49,6 +51,9 @@ struct SettingsSheet: View {
             }
             .navigationDestination(for: ConsoleProfile.self) { profile in
                 ConsoleDetailView(profileID: profile.id)
+            }
+            .sheet(isPresented: $showingPSNSignIn) {
+                PSNSignInView()
             }
             .confirmationDialog(
                 "Remove every saved console?",
@@ -130,6 +135,29 @@ struct SettingsSheet: View {
                         .font(.system(size: 13))
                         .foregroundStyle(Palette.textSecondary)
                         .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Palette.textTertiary)
+                }
+            }
+            .buttonStyle(.plain)
+
+            DividerLine()
+
+            Button {
+                showingPSNSignIn = true
+            } label: {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("PlayStation Network")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Palette.textPrimary)
+                        Text(psn.summary)
+                            .font(.system(size: 13))
+                            .foregroundStyle(Palette.textSecondary)
+                            .lineLimit(1)
                     }
                     Spacer(minLength: 8)
                     Image(systemName: "chevron.right")

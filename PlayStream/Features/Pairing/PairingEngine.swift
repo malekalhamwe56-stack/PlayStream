@@ -34,6 +34,28 @@ struct PairingProgress: Equatable {
     var stepStates: [PairingStepState]
 }
 
+/// What a handshake needs before it starts: the eight digits the console shows
+/// and the account identifier Sony's sign-in left in the Keychain.
+struct PairingRequest: Equatable {
+    var console: ConsoleProfile
+    /// The eight digits the console displays while it waits to be linked.
+    var code: String
+    /// Nil until a PlayStation Network account is signed in on this iPhone.
+    var account: PSNAccount?
+
+    /// The digits as the handshake takes them, and nil unless there are exactly
+    /// eight of them, so a half-typed code is never sent.
+    var pin: UInt32? {
+        guard code.count == 8,
+              code.allSatisfy({ $0.isNumber }),
+              let value = UInt32(code)
+        else {
+            return nil
+        }
+        return value
+    }
+}
+
 /// The seam a console engine sits behind.
 ///
 /// The app never performs a registration itself: it asks the engine for its
@@ -46,7 +68,7 @@ protocol PairingEngineProviding {
     func steps(for console: ConsoleProfile) -> [PairingStep]
 
     func pair(
-        console: ConsoleProfile,
+        _ request: PairingRequest,
         onProgress: @escaping (PairingProgress) -> Void
     ) async throws -> PairingCredential
 }
@@ -60,11 +82,11 @@ struct UnavailablePairingEngine: PairingEngineProviding {
     }
 
     func pair(
-        console: ConsoleProfile,
+        _ request: PairingRequest,
         onProgress: @escaping (PairingProgress) -> Void
     ) async throws -> PairingCredential {
         throw PairingError.engineUnavailable(
-            "No console engine is linked into this build, so the registration handshake cannot run. Nothing was sent to \(console.name)."
+            "No console engine is linked into this build, so the registration handshake cannot run. Nothing was sent to \(request.console.name)."
         )
     }
 }

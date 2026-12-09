@@ -27,6 +27,8 @@ struct PairingSheet: View {
                     VStack(alignment: .leading, spacing: 18) {
                         headerCard
                         capabilityCard
+                        accountCard
+                        codeCard
                         stepsCard
                         if model.credentialSummary != nil || model.pairingState.isPaired {
                             credentialCard
@@ -59,6 +61,9 @@ struct PairingSheet: View {
                 Button("Keep it", role: .cancel) {}
             } message: {
                 Text("The registration saved in the Keychain for this console is deleted and the console returns to unpaired. Nothing changes on the console itself.")
+            }
+            .sheet(isPresented: $model.showingSignIn) {
+                PSNSignInView()
             }
         }
     }
@@ -130,6 +135,86 @@ struct PairingSheet: View {
                 }
                 .padding(.top, 2)
             }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(padding: 18, cornerRadius: 24)
+    }
+
+    // MARK: - Account and code
+
+    /// The account the handshake registers against, with the way to sign in.
+    private var accountCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("PLAYSTATION NETWORK")
+                .font(Typography.micro)
+                .tracking(1.5)
+                .foregroundStyle(Palette.textSecondary)
+
+            HStack(alignment: .top, spacing: 9) {
+                Image(systemName: model.isSignedIn ? "checkmark.seal.fill" : "person.badge.key")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(model.isSignedIn ? Palette.accent : Palette.warning)
+                    .padding(.top, 1)
+
+                Text(model.accountSummary)
+                    .font(.system(size: 14))
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Text("chiaki-ng's registration handshake needs the account identifier Sony issues. PlayStream keeps only that, in the Keychain, and sends it nowhere but this console's registration.")
+                .font(.system(size: 12))
+                .foregroundStyle(Palette.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button {
+                model.showingSignIn = true
+            } label: {
+                Text(model.isSignedIn ? "Sign in with another account" : "Sign in to PlayStation Network")
+            }
+            .buttonStyle(SecondaryActionButtonStyle())
+            .disabled(model.isRunning)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(padding: 18, cornerRadius: 24)
+    }
+
+    /// The eight digits, typed as the console shows them.
+    private var codeCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("THE CODE ON YOUR CONSOLE")
+                .font(Typography.micro)
+                .tracking(1.5)
+                .foregroundStyle(Palette.textSecondary)
+
+            Text("On \(model.console?.name ?? "the console"): Settings › System › Remote Play › Link Device. It shows eight digits while it waits.")
+                .font(Typography.body)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            TextField("12345678", text: $model.code)
+                .font(.system(size: 26, weight: .bold, design: .monospaced))
+                .tracking(6)
+                .foregroundStyle(Palette.textPrimary)
+                .keyboardType(.numberPad)
+                .multilineTextAlignment(.center)
+                .padding(.vertical, 14)
+                .frame(maxWidth: .infinity)
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(Palette.well)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Palette.border, lineWidth: 1)
+                )
+                .disabled(!model.isAvailable || model.isRunning)
+                .onChange(of: model.code) { value in
+                    let digits = String(value.filter(\.isNumber).prefix(8))
+                    if digits != model.code {
+                        model.code = digits
+                    }
+                }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardSurface(padding: 18, cornerRadius: 24)
@@ -275,22 +360,41 @@ struct PairingSheet: View {
                     Text("Try pairing again")
                 }
                 .buttonStyle(SecondaryActionButtonStyle())
-                .disabled(!model.isAvailable)
+                .disabled(!model.canStart)
             }
         default:
             if model.isAvailable {
-                Button {
-                    Task { await model.start() }
-                } label: {
-                    Text(model.phase == .finished ? "Pairing complete" : "Start pairing")
+                VStack(spacing: 10) {
+                    Button {
+                        Task { await model.start() }
+                    } label: {
+                        Text(model.phase == .finished ? "Paired" : "Pair this console")
+                    }
+                    .buttonStyle(PrimaryActionButtonStyle(isEnabled: model.canStart && model.phase != .finished))
+                    .disabled(!model.canStart || model.phase == .finished)
+
+                    Text(readinessHint)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Palette.textTertiary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .buttonStyle(PrimaryActionButtonStyle(isEnabled: model.phase != .finished))
-                .disabled(model.phase == .finished)
             } else {
                 Button("Close") { dismiss() }
                     .buttonStyle(SecondaryActionButtonStyle())
             }
         }
+    }
+
+    /// What is still missing before a pairing can start, in one line.
+    private var readinessHint: String {
+        if !model.isSignedIn {
+            return "Sign in above first: the handshake has no account to register with otherwise."
+        }
+        if !model.isCodeComplete {
+            return "Type the eight digits the console shows to start."
+        }
+        return "The code is sent to \(model.console?.name ?? "the console") only, and nothing is stored unless it accepts it."
     }
 
     private var isCapabilityPositive: Bool {
@@ -302,5 +406,6 @@ struct PairingSheet: View {
     PairingSheet(consoleID: UUID())
         .environmentObject(AppServices.live.consoles)
         .environmentObject(AppServices.live.pairing)
+        .environmentObject(AppServices.live.psn)
         .preferredColorScheme(.dark)
 }

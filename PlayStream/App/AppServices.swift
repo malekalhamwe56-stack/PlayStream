@@ -25,6 +25,8 @@ struct AppServices {
     let audioSettings: AudioSettingsStore
     let appPreferences: AppPreferencesStore
     let appLock: AppLockAuthenticating
+    /// The PlayStation Network account the registration handshake needs.
+    let psn: PSNAccountService
     let inputTransport: InputTransport
     let controllerSettings: ControllerSettingsStore
     let virtualLayouts: VirtualControllerLayoutStore
@@ -75,6 +77,7 @@ struct AppServices {
             audioSettings: audioSettings,
             appPreferences: appPreferences,
             appLock: BiometricAppLock(),
+            psn: PSNAccountService(),
             inputTransport: inputTransport,
             controllerSettings: controllerSettings,
             virtualLayouts: virtualLayouts,
