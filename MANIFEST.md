@@ -224,6 +224,9 @@ Total: 108 Swift files, 1 Xcode project, 2 plists, 1 licence, 3 documents.
 | `Scripts/package-ipa.sh` | Builds the app with the engine into an unsigned IPA |
 | `.github/workflows/build.yml` | Unit tests and the IPA on a Mac runner |
 | `PLAY-AR.md` | How to install, pair and play, in Arabic |
+| `Scripts/upload-testflight.sh` | Signs the app and sends it to TestFlight |
+| `.github/workflows/testflight.yml` | Runs that script on a Mac runner |
+| `TESTFLIGHT-AR.md` | Setting up TestFlight from an iPhone, in Arabic |
 | `.gitignore` | Ignores build output, the engine checkout and the built library |
 
 ## The engine checkout — `chiaki-ng/`

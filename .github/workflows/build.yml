@@ -52,6 +52,11 @@ jobs:
           set -o pipefail
           Scripts/package-ipa.sh 2>&1 | tee build.log | grep -E "error:|warning: unresolved|BUILD|^Built|Building|Fetching" || { tail -80 build.log; exit 1; }
 
+      - name: Rehearse the TestFlight build
+        env:
+          DRY_RUN: "1"
+        run: Scripts/upload-testflight.sh
+
       - uses: actions/upload-artifact@v4
         with:
           name: PlayStream-unsigned-ipa

@@ -1,0 +1,69 @@
+# Signs the app with your Apple Developer account and sends it to TestFlight.
+# It runs only on a push to the `testflight` branch, or by hand once this file
+# is on the default branch. The steps to set it up are in TESTFLIGHT-AR.md.
+name: TestFlight
+
+on:
+  push:
+    branches: [testflight]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight
+
+jobs:
+  # The third-party engine is built in a job of its own, which sees no secret.
+  engine:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/cache@v6
+        with:
+          path: Frameworks/ChiakiKit.xcframework
+          key: chiakikit-ios-${{ runner.os }}-${{ hashFiles('Scripts/build-engine.sh') }}
+
+      - name: Build the engine
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          if [ ! -f Frameworks/ChiakiKit.xcframework/ios-arm64/libChiakiKit.a ]; then
+            command -v cmake >/dev/null && command -v ninja >/dev/null || brew install cmake ninja
+            SLICES=ios Scripts/build-engine.sh >engine.log 2>&1 || { tail -80 engine.log; exit 1; }
+          fi
+          tar -cf engine.tar -C Frameworks ChiakiKit.xcframework
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine
+          path: engine.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  upload:
+    needs: engine
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: engine
+
+      - name: Unpack the engine
+        run: mkdir -p Frameworks && tar -xf engine.tar -C Frameworks && rm engine.tar
+
+      - name: Archive, sign and send
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          BUNDLE_PREFIX: ${{ vars.BUNDLE_PREFIX }}
+          BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+        run: Scripts/upload-testflight.sh

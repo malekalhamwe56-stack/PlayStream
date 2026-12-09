@@ -12,6 +12,7 @@
 3. إذا حسابك على الجهاز عليه رمز دخول (Passcode)، أوقفه. التطبيق ما بيقدر يدخله حالياً.
 
 ## 2) ثبّت التطبيق
+- **بدون كمبيوتر** وعندك حساب مطوّر Apple مدفوع: اتبع [TESTFLIGHT-AR.md](TESTFLIGHT-AR.md).
 - من GitHub: تبويب **Actions** ← آخر تشغيل ناجح لـ **Build** ← نزّل
   `PlayStream-unsigned-ipa` وفك الضغط.
 - ثبّت ملف `.ipa` من الكمبيوتر بأداة مثل Sideloadly أو AltStore وبـ Apple ID تبعك.
