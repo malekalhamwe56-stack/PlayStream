@@ -346,3 +346,39 @@ struct DiagnosticsRunnerTests {
         #expect(result.checks.count == 4)
     }
 }
+
+
+struct DiagnosticsCopyTests {
+    private let console = ConsoleProfile(name: "Living room", model: .playStation5, host: "192.168.1.42")
+
+    private final class NoProbe: ConsoleProbing {
+        func probe(host: String, port: UInt16, timeout: TimeInterval) async -> ProbeResult {
+            .unreachable("Not sampled in this test.")
+        }
+    }
+
+    private func makeModel() -> DiagnosticsViewModel {
+        let defaults = UserDefaults(suiteName: "DiagnosticsCopyTests.\(UUID().uuidString)") ?? .standard
+        return DiagnosticsViewModel(
+            console: console,
+            probe: NoProbe(),
+            connectionLog: ConnectionLogStore(defaults: defaults)
+        )
+    }
+
+    @Test func nothingIsOfferedToCopyBeforeAReportExists() {
+        let model = makeModel()
+
+        #expect(model.hasMeasurements == false)
+        #expect(model.canCopyReport == false)
+    }
+
+    @Test func theCopiedTextIsTheExportedReport() {
+        let model = makeModel()
+
+        #expect(model.report.contains("PlayStation 5"))
+        #expect(model.report.contains("192.168.1.42"))
+        #expect(model.report.contains("no pairing keys"))
+        #expect(model.report.contains("Living room") == false)
+    }
+}

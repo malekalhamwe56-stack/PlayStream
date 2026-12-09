@@ -324,6 +324,19 @@ struct DiagnosticsView: View {
                 )
             }
 
+            if model.canCopyReport {
+                Button {
+                    model.copyReport()
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: model.didCopyReport ? "checkmark" : "doc.on.doc")
+                            .font(.system(size: 15, weight: .semibold))
+                        Text(model.didCopyReport ? "Report copied" : "Copy diagnostics")
+                    }
+                }
+                .buttonStyle(SecondaryActionButtonStyle())
+            }
+
             Text("The report contains the measured figures, the route and the checks. It carries no account data, no credentials and no pairing keys.")
                 .font(.system(size: 12))
                 .foregroundStyle(Palette.textTertiary)

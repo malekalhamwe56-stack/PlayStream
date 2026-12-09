@@ -5,6 +5,7 @@
 
 import Combine
 import Foundation
+import UIKit
 
 /// Runs the diagnostics screen: it measures the round trip to the console while
 /// the screen is open, and runs the full test when asked.
@@ -24,6 +25,8 @@ final class DiagnosticsViewModel: ObservableObject {
     @Published private(set) var checks: [DiagnosticsCheck] = []
     @Published private(set) var isSampling = false
     @Published private(set) var isRunningTests = false
+    /// Set for a moment after the report is copied, so the button can confirm it.
+    @Published private(set) var didCopyReport = false
 
     private var history = LatencyHistory()
     private let probe: ConsoleProbing
@@ -31,8 +34,10 @@ final class DiagnosticsViewModel: ObservableObject {
     private let inspector: NetworkInspector
     private let connectionLog: ConnectionLogStore
     private var sampleTask: Task<Void, Never>?
+    private var copyConfirmationTask: Task<Void, Never>?
 
     private static let sampleInterval: TimeInterval = 2
+    private static let copyConfirmationDuration: UInt64 = 2_000_000_000
 
     init(
         console: ConsoleProfile?,
@@ -63,6 +68,28 @@ final class DiagnosticsViewModel: ObservableObject {
 
     var hasMeasurements: Bool {
         !series.isEmpty
+    }
+
+    /// A report exists once the screen has measured something or run the full
+    /// test. Before that it would hold only "not measured" lines, so there is
+    /// nothing to copy yet.
+    var canCopyReport: Bool {
+        hasMeasurements || !checks.isEmpty
+    }
+
+    /// Puts the same text the export shares on the clipboard. It is not offered
+    /// until a report exists, and it carries nothing the export would not.
+    func copyReport() {
+        guard canCopyReport else { return }
+        UIPasteboard.general.string = report
+
+        didCopyReport = true
+        copyConfirmationTask?.cancel()
+        copyConfirmationTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: Self.copyConfirmationDuration)
+            guard let self, !Task.isCancelled else { return }
+            self.didCopyReport = false
+        }
     }
 
     // MARK: - Sampling
