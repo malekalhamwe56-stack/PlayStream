@@ -11,6 +11,7 @@ struct ConsoleDetailView: View {
     @EnvironmentObject private var consoleStore: ConsoleStore
     @EnvironmentObject private var sessionStore: SessionStore
     @EnvironmentObject private var pairing: ConsolePairingService
+    @EnvironmentObject private var wake: ConsoleWakeService
     @Environment(\.dismiss) private var dismiss
 
     @State private var showingRename = false
@@ -95,6 +96,7 @@ struct ConsoleDetailView: View {
                 detailsCard(for: profile)
                 routeCard(for: profile)
                 connectionCard(for: profile)
+                wakeCard(for: profile)
                 playedHereCard(for: profile)
                 actions(for: profile)
                 footnote
@@ -238,6 +240,77 @@ struct ConsoleDetailView: View {
         .cardSurface(padding: 18, cornerRadius: 24)
     }
 
+    /// Wakes a console in standby with the registration the Keychain holds. A
+    /// console that answers is shown as reachable straight away, and one that
+    /// does not is reported as silent rather than as started.
+    private func wakeCard(for profile: ConsoleProfile) -> some View {
+        let state = wake.state(for: profile.id)
+
+        return VStack(alignment: .leading, spacing: 12) {
+            Text("STANDBY")
+                .font(Typography.micro)
+                .tracking(1.5)
+                .foregroundStyle(Palette.textSecondary)
+
+            Text("A console in standby is woken with the registration it issued when it was paired. It is sent to this console only.")
+                .font(Typography.body)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button {
+                Task { await wakeConsole(profile) }
+            } label: {
+                HStack(spacing: 9) {
+                    if state.isWaking {
+                        ProgressView()
+                            .tint(Palette.textPrimary)
+                    } else {
+                        Image(systemName: "power")
+                            .font(.system(size: 15, weight: .semibold))
+                    }
+                    Text(state.isWaking ? "Waking" : "Wake console")
+                }
+            }
+            .buttonStyle(SecondaryActionButtonStyle())
+            .disabled(!wake.canWake(profile) || state.isWaking)
+
+            if let note = wakeNote(for: profile) {
+                Text(note.text)
+                    .font(.system(size: 12))
+                    .foregroundStyle(note.tint)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface(padding: 18, cornerRadius: 24)
+    }
+
+    private func wakeConsole(_ profile: ConsoleProfile) async {
+        let state = await wake.wake(profile)
+        if case .answered(let latency) = state {
+            probeState = .reachable(latency)
+        }
+    }
+
+    private func wakeNote(for profile: ConsoleProfile) -> (text: String, tint: Color)? {
+        guard wake.isAvailable else {
+            return ("This build has no engine linked, so no wake packet can be sent.", Palette.textTertiary)
+        }
+
+        guard wake.hasRegistration(for: profile) else {
+            return ("Pair this console first: waking it needs the registration key it issued.", Palette.textTertiary)
+        }
+
+        switch wake.state(for: profile.id) {
+        case .idle, .waking:
+            return nil
+        case .answered(let latency):
+            return ("Answered in \(Int((latency * 1000).rounded())) ms.", Palette.accent)
+        case .noAnswer(let reason), .failed(let reason):
+            return (reason, Palette.warning)
+        }
+    }
+
     /// What this console has played, worked out from the same session records the
     /// history holds. It opens the console's own history, never another one's.
     private func playedHereCard(for profile: ConsoleProfile) -> some View {
@@ -339,7 +412,7 @@ struct ConsoleDetailView: View {
             Text("Checking a connection never pairs the console.")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Palette.textSecondary)
-            Text("A check only confirms that the console answers on its Remote Play port. Pairing needs a registration handshake, and this build links no engine to run one. The player opens from the dashboard, and it reports the same for streaming.")
+            Text("A check only confirms that the console answers on its Remote Play port. Pairing is the registration handshake, and only a paired console can be woken from standby.")
                 .font(.system(size: 12))
                 .foregroundStyle(Palette.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -425,5 +498,6 @@ struct ConsoleDetailView: View {
     .environmentObject(AppServices.live.consoles)
     .environmentObject(AppServices.live.sessions)
     .environmentObject(AppServices.live.pairing)
+    .environmentObject(AppServices.live.wake)
     .preferredColorScheme(.dark)
 }

@@ -9,6 +9,7 @@ struct DashboardView: View {
     @StateObject private var model = DashboardViewModel()
 
     @EnvironmentObject private var consoleStore: ConsoleStore
+    @EnvironmentObject private var wake: ConsoleWakeService
     /// True once a quick action may open its screen: the dashboard is showing
     /// and the lock, if one is on, has been passed.
     @Environment(\.deliversQuickActions) private var deliversQuickActions
@@ -232,6 +233,8 @@ struct DashboardView: View {
                 QualityRingView(quality: model.quality, subtitle: model.latencyLabel)
                     .frame(width: 78)
             }
+
+            wakeRow(console)
         }
         .padding(22)
         .background(
@@ -321,6 +324,65 @@ struct DashboardView: View {
             return "Last played: nothing played on this console yet. Open its history"
         }
         return "Last played \(record.title), \(record.whenLabel). Open this console's history"
+    }
+
+    /// Wakes a console in standby with the registration it already holds. A
+    /// console that answers has the dashboard's own check run again, so its
+    /// status dot turns ready without anything else being tapped.
+    private func wakeRow(_ console: ConsoleProfile) -> some View {
+        let state = wake.state(for: console.id)
+
+        return VStack(alignment: .leading, spacing: 8) {
+            Button {
+                Task { await wakeConsole(console) }
+            } label: {
+                HStack(spacing: 9) {
+                    if state.isWaking {
+                        ProgressView()
+                            .tint(Palette.textPrimary)
+                    } else {
+                        Image(systemName: "power")
+                            .font(.system(size: 15, weight: .semibold))
+                    }
+                    Text(state.isWaking ? "Waking" : "Wake console")
+                }
+            }
+            .buttonStyle(SecondaryActionButtonStyle())
+            .disabled(!wake.canWake(console) || state.isWaking)
+
+            if let note = wakeNote(for: console) {
+                Text(note.text)
+                    .font(.system(size: 12))
+                    .foregroundStyle(note.tint)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func wakeConsole(_ console: ConsoleProfile) async {
+        let state = await wake.wake(console)
+        if case .answered = state {
+            await model.check(console)
+        }
+    }
+
+    private func wakeNote(for console: ConsoleProfile) -> (text: String, tint: Color)? {
+        guard wake.isAvailable else {
+            return ("This build has no engine linked, so no wake packet can be sent.", Palette.textTertiary)
+        }
+
+        guard wake.hasRegistration(for: console) else {
+            return ("Pair this console first: waking it needs the registration key it issued.", Palette.textTertiary)
+        }
+
+        switch wake.state(for: console.id) {
+        case .idle, .waking:
+            return nil
+        case .answered(let latency):
+            return ("\(console.name) answered in \(Int((latency * 1000).rounded())) ms.", Palette.accent)
+        case .noAnswer(let reason), .failed(let reason):
+            return (reason, Palette.warning)
+        }
     }
 
     private var emptyHero: some View {
@@ -569,5 +631,6 @@ struct SessionRow: View {
     .environmentObject(AppServices.live.sessions)
     .environmentObject(AppServices.live.preferences)
     .environmentObject(AppServices.live.pairing)
+    .environmentObject(AppServices.live.wake)
     .preferredColorScheme(.dark)
 }

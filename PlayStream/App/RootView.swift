@@ -70,6 +70,7 @@ struct RootView: View {
         .environmentObject(services.appPreferences)
         .environmentObject(services.connectionLog)
         .environmentObject(services.psn)
+        .environmentObject(services.wake)
         .preferredColorScheme(appPreferences.preferences.appearance == .dark ? .dark : nil)
         .tint(Palette.accent)
         // A quick action waits until the dashboard is what the app shows and, if

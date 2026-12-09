@@ -27,6 +27,8 @@ struct AppServices {
     let appLock: AppLockAuthenticating
     /// The PlayStation Network account the registration handshake needs.
     let psn: PSNAccountService
+    /// Wakes a console in standby with the registration it already holds.
+    let wake: ConsoleWakeService
     let inputTransport: InputTransport
     let controllerSettings: ControllerSettingsStore
     let virtualLayouts: VirtualControllerLayoutStore
@@ -43,11 +45,10 @@ struct AppServices {
     let goalWidget: PlayTimeGoalWidgetSync
 
     static let live: AppServices = {
-        // The engine this build was made with. With chiaki-ng linked, streaming and
-        // controller input go to it; without it, both report that plainly instead of
-        // pretending to reach a console. Pairing is unchanged either way: the
-        // registration handshake needs the account identifier the app does not
-        // collect yet.
+        // The engine this build was made with. With chiaki-ng linked, streaming,
+        // controller input and the wake packet go to it; without it, all of them
+        // report that plainly instead of pretending to reach a console. Pairing
+        // uses the same engine and the account identifier the PSN sign-in keeps.
         let pairingEngine = StreamEngineFactory.makePairing()
         let inputTransport = StreamEngineFactory.makeInputTransport()
         let controllerSettings = ControllerSettingsStore()
@@ -60,6 +61,7 @@ struct AppServices {
         let playTimeGoal = PlayTimeGoalStore()
         let streamQuality = StreamQualityStore()
         let widgetStatus = ConsoleStatusWidgetStore()
+        let probe = ConsoleProbe()
 
         return AppServices(
             consoles: consoles,
@@ -69,7 +71,7 @@ struct AppServices {
             sessionSort: SessionSortStore(),
             preferences: PreferencesStore(),
             discovery: SSDPDiscoveryService(),
-            probe: ConsoleProbe(),
+            probe: probe,
             pairingEngine: pairingEngine,
             pairing: ConsolePairingService(engine: pairingEngine),
             streamEngine: StreamEngineFactory.makeStreaming(),
@@ -78,6 +80,7 @@ struct AppServices {
             appPreferences: appPreferences,
             appLock: BiometricAppLock(),
             psn: PSNAccountService(),
+            wake: ConsoleWakeService(probe: probe),
             inputTransport: inputTransport,
             controllerSettings: controllerSettings,
             virtualLayouts: virtualLayouts,

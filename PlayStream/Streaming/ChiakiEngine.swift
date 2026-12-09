@@ -41,6 +41,16 @@ enum StreamEngineFactory {
         return UnavailablePairingEngine()
         #endif
     }
+
+    /// A console in standby is woken with chiaki-ng's own wake packet, sent with
+    /// the registration key the console issued.
+    static func makeWaker() -> ConsoleWaking {
+        #if canImport(ChiakiKit)
+        return ChiakiConsoleWaker()
+        #else
+        return UnavailableConsoleWaker()
+        #endif
+    }
 }
 
 #if canImport(ChiakiKit)
@@ -629,6 +639,39 @@ private func registrationCallback(
     let detail = error.map { String(cString: $0) }
         ?? "the console did not answer the registration."
     waiter.finish(.failure(PairingError.registrationRejected(detail)))
+}
+
+// MARK: - Waking
+
+/// chiaki-ng's wake packet: it turns a console in standby on, and it is sent with
+/// the registration key the console itself issued.
+struct ChiakiConsoleWaker: ConsoleWaking {
+    var isAvailable: Bool { true }
+
+    func wake(console: ConsoleProfile, registrationKey: Data) throws {
+        // The console's registration key is an ASCII hex string, sixteen bytes,
+        // and that is what the packet carries. Anything else is not sent.
+        guard registrationKey.count >= 16 else {
+            throw ConsoleWakeError.refused(
+                "The saved registration for \(console.name) is too short to wake it. Pair the console again."
+            )
+        }
+
+        var key = [UInt8](registrationKey.prefix(16))
+        let isPS5 = console.model != .playStation4
+
+        let status: Int32 = console.host.withCString { host in
+            key.withUnsafeBufferPointer { bytes in
+                ck_wakeup(host, bytes.baseAddress, isPS5)
+            }
+        }
+
+        guard status == 0 else {
+            throw ConsoleWakeError.refused(
+                "chiaki-ng could not send the wake packet to \(console.name) (\(status))."
+            )
+        }
+    }
 }
 
 #endif

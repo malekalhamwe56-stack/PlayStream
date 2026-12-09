@@ -66,6 +66,7 @@ Total: 108 Swift files, 1 Xcode project, 2 plists, 1 licence, 3 documents.
 | `AudioSettingsStore.swift` | The audio settings |
 | `AppPreferencesStore.swift` | The app's own preferences |
 | `ConsolePairingService.swift` | Pairing state per console |
+| `ConsoleWakeService.swift` | Wakes a console in standby and waits for it |
 | `PSNAccountService.swift` | The PlayStation Network account and its sign-in |
 | `ConsoleStatusWidget.swift` | The shared container the widgets read |
 | `RecentSessionsWidgetSync.swift` | Keeps the sessions widget in step |
@@ -210,7 +211,7 @@ Total: 108 Swift files, 1 Xcode project, 2 plists, 1 licence, 3 documents.
 `ConsoleSwitcherTests`, `ConsoleSwitcherReorderTests`, `AppLockTests`,
 `SessionShareTests`, `ControllerPresetTests`, `PlayTimeGoalTests`,
 `ConsoleHistoryTests`, `SessionNoteTests`, `QuickActionTests`,
-`ConnectionLogTests`.
+`ConnectionLogTests`, `PSNSignInTests`, `ConsoleWakeTests`.
 
 `PlayStreamUITests/` holds the two launch tests the template ships with.
 
