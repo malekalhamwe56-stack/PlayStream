@@ -3,80 +3,83 @@
 //  PlayStream
 //
 
-import CoreImage
+import AVFoundation
+import CoreMedia
 import QuartzCore
 import UIKit
 
-/// Draws decoded frames into a `CAMetalLayer`.
+/// Shows decoded frames in an `AVSampleBufferDisplayLayer`.
 ///
-/// The pixel buffer is handed to a `CIContext` that shares the layer's Metal
-/// device, so the frame is drawn by the GPU straight from the decoder's IOSurface
-/// and never round-tripped through a bitmap. The layer is letterboxed by the
-/// renderer itself so the video keeps its aspect ratio.
+/// The decoder's pixel buffer is wrapped in a sample buffer and handed to the
+/// system's own video layer, which does the colour conversion, the HDR handling
+/// and the letterboxing on the GPU, and puts each frame on screen only once it
+/// is ready. An earlier version drew with Core Image into a `CAMetalLayer` and
+/// presented the drawable before the GPU had finished writing it, which showed
+/// a solid, wrongly coloured picture.
 final class FrameRenderer {
-    let metalLayer = CAMetalLayer()
-
-    private let context: CIContext
-    private var drawableSize: CGSize = .zero
-    private var lastSize: CGSize = .zero
-    private var lastScale: CGFloat = 0
+    let displayLayer = AVSampleBufferDisplayLayer()
 
     init() {
-        let device = MTLCreateSystemDefaultDevice()
-        context = device.map { CIContext(mtlDevice: $0) } ?? CIContext()
-
-        metalLayer.device = device
-        metalLayer.pixelFormat = .bgra8Unorm
-        metalLayer.framebufferOnly = true
-        metalLayer.isOpaque = true
-        metalLayer.backgroundColor = UIColor.black.cgColor
+        displayLayer.videoGravity = .resizeAspect
+        displayLayer.backgroundColor = UIColor.black.cgColor
+        displayLayer.isOpaque = true
     }
 
     /// Sizes the layer for a view of this size. Called from the host view's
-    /// layout, so the drawable always matches what is on screen.
+    /// layout, so the picture always matches what is on screen.
     func layout(in size: CGSize, scale: CGFloat) {
         guard size.width > 0, size.height > 0, scale > 0 else { return }
-        guard size != lastSize || scale != lastScale else { return }
 
-        lastSize = size
-        lastScale = scale
-        drawableSize = CGSize(width: size.width * scale, height: size.height * scale)
-        metalLayer.frame = CGRect(origin: .zero, size: size)
-        metalLayer.drawableSize = drawableSize
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        displayLayer.frame = CGRect(origin: .zero, size: size)
+        displayLayer.contentsScale = scale
+        CATransaction.commit()
     }
 
-    /// Draws one frame, fitted inside the drawable with black around it.
+    /// Shows one frame as soon as the layer can take it. `isHDR` is carried by
+    /// the buffer's own colour attachments, which the layer reads itself.
     func present(_ buffer: CVPixelBuffer, isHDR: Bool) {
-        let width = CVPixelBufferGetWidth(buffer)
-        let height = CVPixelBufferGetHeight(buffer)
-        guard width > 0, height > 0, drawableSize.width > 0, drawableSize.height > 0 else { return }
+        guard CVPixelBufferGetWidth(buffer) > 0, CVPixelBufferGetHeight(buffer) > 0 else { return }
 
-        metalLayer.wantsExtendedDynamicRangeContent = isHDR
-        metalLayer.colorspace = isHDR
-            ? CGColorSpace(name: CGColorSpace.itur_2100_PQ)
-            : CGColorSpaceCreateDeviceRGB()
-
-        guard let drawable = metalLayer.nextDrawable() else { return }
-
-        let scale = min(
-            drawableSize.width / CGFloat(width),
-            drawableSize.height / CGFloat(height)
+        var description: CMVideoFormatDescription?
+        let descriptionStatus = CMVideoFormatDescriptionCreateForImageBuffer(
+            allocator: kCFAllocatorDefault,
+            imageBuffer: buffer,
+            formatDescriptionOut: &description
         )
-        let fitted = CGSize(width: CGFloat(width) * scale, height: CGFloat(height) * scale)
-        let originX = (drawableSize.width - fitted.width) / 2
-        let originY = (drawableSize.height - fitted.height) / 2
+        guard descriptionStatus == noErr, let description else { return }
 
-        let image = CIImage(cvPixelBuffer: buffer)
-            .transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-            .transformed(by: CGAffineTransform(translationX: originX, y: originY))
-
-        context.render(
-            image,
-            to: drawable.texture,
-            commandBuffer: nil,
-            bounds: CGRect(origin: .zero, size: drawableSize),
-            colorSpace: metalLayer.colorspace ?? CGColorSpaceCreateDeviceRGB()
+        var timing = CMSampleTimingInfo(
+            duration: .invalid,
+            presentationTimeStamp: CMClockGetTime(CMClockGetHostTimeClock()),
+            decodeTimeStamp: .invalid
         )
-        drawable.present()
+        var sample: CMSampleBuffer?
+        let sampleStatus = CMSampleBufferCreateReadyWithImageBuffer(
+            allocator: kCFAllocatorDefault,
+            imageBuffer: buffer,
+            formatDescription: description,
+            sampleTiming: &timing,
+            sampleBufferOut: &sample
+        )
+        guard sampleStatus == noErr, let sample else { return }
+
+        // The player paces frames itself, so the layer must not wait for a clock.
+        if let attachments = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: true),
+           CFArrayGetCount(attachments) > 0 {
+            let first = unsafeBitCast(CFArrayGetValueAtIndex(attachments, 0), to: CFMutableDictionary.self)
+            CFDictionarySetValue(
+                first,
+                Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque(),
+                Unmanaged.passUnretained(kCFBooleanTrue).toOpaque()
+            )
+        }
+
+        let renderer = displayLayer.sampleBufferRenderer
+        if renderer.status == .failed {
+            renderer.flush()
+        }
+        renderer.enqueue(sample)
     }
 }

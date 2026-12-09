@@ -6,7 +6,7 @@
 import SwiftUI
 import UIKit
 
-/// Hosts the renderer's `CAMetalLayer` and keeps it sized to the view.
+/// Hosts the renderer's video layer and keeps it sized to the view.
 struct MetalVideoView: UIViewRepresentable {
     let renderer: FrameRenderer
 
@@ -14,7 +14,7 @@ struct MetalVideoView: UIViewRepresentable {
         let view = MetalHostView()
         view.backgroundColor = .black
         view.renderer = renderer
-        view.layer.addSublayer(renderer.metalLayer)
+        view.layer.addSublayer(renderer.displayLayer)
         return view
     }
 
