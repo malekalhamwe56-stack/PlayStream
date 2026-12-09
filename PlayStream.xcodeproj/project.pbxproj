@@ -8,7 +8,9 @@
 
 /* Begin PBXBuildFile section */
 		180D3223CE2BFF65B6365EAA /* PlayStreamWidgetExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12A522B9EE8186A324FEC8BF /* PlayStreamWidgetExtension.swift */; };
+		A01FF9440666545DA01EE8FC /* ChiakiKit in Frameworks */ = {isa = PBXBuildFile; productRef = A2F6B0DE5BEB2DA96C17F9A0 /* ChiakiKit */; };
 		ACF0D988CF84A6D905C7C266 /* PlayStreamWidgetExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = F4E44B66BCF45C5B81D932BC /* PlayStreamWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		DCA9443629A223BD5E975F63 /* ChiakiKit in Frameworks */ = {isa = PBXBuildFile; productRef = A2F6B0DE5BEB2DA96C17F9A0 /* ChiakiKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -55,6 +57,7 @@
 		0A0000000000000000000033 /* PlayStreamUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PlayStreamUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		10AB3395112BF8F8196657F2 /* Info.plist */ = {isa = PBXFileReference; explicitFileType = text.plist; lastKnownFileType = text.plist.xml; name = Info.plist; path = Info.plist; sourceTree = "<group>"; };
 		12A522B9EE8186A324FEC8BF /* PlayStreamWidgetExtension.swift */ = {isa = PBXFileReference; explicitFileType = sourcecode.swift; lastKnownFileType = sourcecode.swift; name = PlayStreamWidgetExtension.swift; path = PlayStreamWidgetExtension.swift; sourceTree = "<group>"; };
+		15E50991603A3FDDA24582A7 /* ChiakiKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ChiakiKit; path = Frameworks; sourceTree = "<group>"; };
 		A26C5D765C9EC4DD1C3840BE /* PlayStreamWidgetExtension.entitlements */ = {isa = PBXFileReference; explicitFileType = text.plist.entitlements; lastKnownFileType = text.plist.entitlements; name = PlayStreamWidgetExtension.entitlements; path = PlayStreamWidgetExtension.entitlements; sourceTree = "<group>"; };
 		CAE83B70089556582739AF42 /* PlayStream.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = PlayStream.entitlements; path = PlayStream/PlayStream.entitlements; sourceTree = "<group>"; };
 		F4E44B66BCF45C5B81D932BC /* PlayStreamWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; name = PlayStreamWidgetExtension.appex; path = PlayStreamWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -96,6 +99,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				DCA9443629A223BD5E975F63 /* ChiakiKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -117,6 +121,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A01FF9440666545DA01EE8FC /* ChiakiKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -132,6 +137,7 @@
 				0A0000000000000000000004 /* Products */,
 				CAE83B70089556582739AF42 /* PlayStream.entitlements */,
 				86274E61D0B7624B72F3127E /* PlayStreamWidgetExtension */,
+				15E50991603A3FDDA24582A7 /* ChiakiKit */,
 			);
 			sourceTree = "<group>";
 		};
@@ -179,6 +185,7 @@
 			);
 			name = PlayStream;
 			packageProductDependencies = (
+				A2F6B0DE5BEB2DA96C17F9A0 /* ChiakiKit */,
 			);
 			productName = PlayStream;
 			productReference = 0A0000000000000000000003 /* PlayStream.app */;
@@ -244,6 +251,7 @@
 			);
 			name = PlayStreamWidgetExtension;
 			packageProductDependencies = (
+				A2F6B0DE5BEB2DA96C17F9A0 /* ChiakiKit */,
 			);
 			productName = PlayStreamWidgetExtension;
 			productReference = F4E44B66BCF45C5B81D932BC /* PlayStreamWidgetExtension.appex */;
@@ -743,6 +751,13 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A2F6B0DE5BEB2DA96C17F9A0 /* ChiakiKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ChiakiKit;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 0A0000000000000000000001 /* Project object */;
 }

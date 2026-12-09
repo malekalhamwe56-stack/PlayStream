@@ -219,7 +219,18 @@ Total: 108 Swift files, 1 Xcode project, 2 plists, 1 licence, 3 documents.
 | `THIRD-PARTY-NOTICES.md` | chiaki-ng, iPlay5, Mbed TLS, Opus, nanopb, Jerasure |
 | `Engine/README.md` | What the engine library is made of and what is still needed |
 | `Scripts/build-engine.sh` | Builds `ChiakiKit.xcframework` from chiaki-ng for iOS |
-| `.gitignore` | Ignores build output, the engine checkout and the built library |
+| `.github/workflows/build-engine.yml` | Builds that library on a Mac and keeps it in the repository |
+| `Frameworks/Package.swift` | Links that library to the app and the widget, as a package |
+| `.gitignore` | Ignores build output and the engine checkout |
+
+## The engine library — `Frameworks/`
+
+`ChiakiKit.xcframework` is chiaki-ng built for iOS: what the app streams through.
+It is a binary, so it is built on a Mac (`.github/workflows/build-engine.yml`) and
+kept in the repository, and `Frameworks/Package.swift` gives it to the app and the
+widget as a package, which is how the target links it without naming a framework by
+hand. A build with the library in it reports chiaki-ng as linked; without it the
+streaming screens say the library is not in the build.
 
 ## The engine checkout — `chiaki-ng/`
 
