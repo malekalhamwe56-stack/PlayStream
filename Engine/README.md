@@ -1,8 +1,8 @@
 # The console engine
 
 PlayStream streams through **chiaki-ng**, the open-source PlayStation Remote Play
-engine. It is not written in Swift and it is not part of the Xcode project: it is a
-C library, built for iOS separately, and linked in as `ChiakiKit.xcframework`.
+engine. It is not written in Swift: it is a C library, built for iOS from its own
+source, and linked in as `ChiakiKit.xcframework`.
 
 ## Building it
 
@@ -38,11 +38,16 @@ fetches it at a pinned tag and builds its `ChiakiKit` target, so this repository
 builds the recipe that is known to work rather than a second, unproven port. iPlay5
 is credited in `THIRD-PARTY-NOTICES.md`.
 
+## Where a build stands
+
+The library is built and kept in the repository, the app's target links it through
+`Frameworks/Package.swift`, and a build of the app compiles
+`Streaming/ChiakiEngine.swift` against it and links `libChiakiKit.a`: the app says
+chiaki-ng is linked, and the player asks it for a stream.
+
 ## What still has to happen before a console streams
 
-1. Build the library (above). The app's target links it through
-   `Frameworks/Package.swift`, so a build after that has the engine in it.
-2. **Pairing.** chiaki-ng's registration handshake needs the account identifier that
-   comes from a PlayStation Network sign-in. PlayStream does not sign in to PSN, so
-   there is no registration key to connect with yet. Until that exists, the engine
-   is linked but a console cannot be registered, and the pairing screen says so.
+**Pairing.** chiaki-ng's registration handshake needs the account identifier that
+comes from a PlayStation Network sign-in. PlayStream does not sign in to PSN, so
+there is no registration key to connect with yet. Until that exists, the engine
+is linked but a console cannot be registered, and the pairing screen says so.
