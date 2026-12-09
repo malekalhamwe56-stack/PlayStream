@@ -58,6 +58,15 @@ jobs:
       - name: Unpack the engine
         run: mkdir -p Frameworks && tar -xf engine.tar -C Frameworks && rm engine.tar
 
+      - name: Check the App Store Connect key
+        continue-on-error: true
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          BUNDLE_PREFIX: ${{ vars.BUNDLE_PREFIX }}
+        run: bash Scripts/check-asc-key.sh
+
       - name: Archive, sign and send
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
