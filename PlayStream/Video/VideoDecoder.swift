@@ -23,6 +23,9 @@ final class VideoDecoder {
     private var session: VTDecompressionSession?
     private var formatDescription: CMFormatDescription?
     private var configuration: VideoDecoderConfiguration?
+    /// Whether the open session was asked for ten-bit output, so a replacement
+    /// session asks for the same.
+    private var outputsTenBit = false
     private(set) var lastDecodeTime: TimeInterval = 0
     /// Frames are decoded on the transport task while the player may close the
     /// decoder from the main thread. Recursive, because decoding configures.
@@ -39,12 +42,30 @@ final class VideoDecoder {
         guard newConfiguration != configuration || session == nil else { return }
 
         let description = try Self.makeFormatDescription(codec: codec, parameterSets: parameterSets)
-        let newSession = try Self.makeSession(formatDescription: description)
+        let tenBit = Self.isMain10(codec: codec, parameterSets: parameterSets)
+        let newSession = try Self.makeSession(formatDescription: description, tenBit: tenBit)
 
         invalidate()
         formatDescription = description
         configuration = newConfiguration
+        outputsTenBit = tenBit
         session = newSession
+    }
+
+    /// Opens a new session for the format description already in use. The
+    /// system takes a hardware decoder away from an app that has left the
+    /// screen, and the next frame then fails with `kVTInvalidSessionErr`.
+    private func renewSession() throws -> VTDecompressionSession {
+        guard let formatDescription else {
+            throw StreamingError.videoDecoderFailed("No parameter sets arrived before the first frame.")
+        }
+
+        let renewed = try Self.makeSession(formatDescription: formatDescription, tenBit: outputsTenBit)
+        if let session {
+            VTDecompressionSessionInvalidate(session)
+        }
+        session = renewed
+        return renewed
     }
 
     func decode(
@@ -77,21 +98,29 @@ final class VideoDecoder {
         )
 
         let started = Date()
-        let status = VTDecompressionSessionDecodeFrame(
-            session,
-            sampleBuffer: sampleBuffer,
-            flags: [],
-            infoFlagsOut: nil
-        ) { [weak self] status, _, imageBuffer, presentationTime, _ in
-            guard status == noErr, let imageBuffer else { return }
-            self?.lastDecodeTime = Date().timeIntervalSince(started)
-            onFrame(
-                DecodedFrame(
-                    pixelBuffer: imageBuffer,
-                    presentationTime: presentationTime,
-                    isHDR: Self.isHDR(imageBuffer)
+        func submit(to target: VTDecompressionSession) -> OSStatus {
+            VTDecompressionSessionDecodeFrame(
+                target,
+                sampleBuffer: sampleBuffer,
+                flags: [],
+                infoFlagsOut: nil
+            ) { [weak self] status, _, imageBuffer, presentationTime, _ in
+                guard status == noErr, let imageBuffer else { return }
+                self?.lastDecodeTime = Date().timeIntervalSince(started)
+                onFrame(
+                    DecodedFrame(
+                        pixelBuffer: imageBuffer,
+                        presentationTime: presentationTime,
+                        isHDR: Self.isHDR(imageBuffer)
+                    )
                 )
-            )
+            }
+        }
+
+        var status = submit(to: session)
+        if status == kVTInvalidSessionErr {
+            let renewed = try renewSession()
+            status = submit(to: renewed)
         }
 
         guard status == noErr else {
@@ -172,14 +201,33 @@ final class VideoDecoder {
         return description
     }
 
+    /// True for an HEVC Main10 stream, which is what the console sends for HDR.
+    /// Its pictures are ten bits deep, so the decoder has to be asked for a
+    /// ten-bit buffer: an eight-bit one gives a wrong, tinted picture. The
+    /// profile sits in the fourth byte of the SPS, ahead of any escape bytes.
+    static func isMain10(codec: VideoCodec, parameterSets: [Data]) -> Bool {
+        guard codec == .h265 else { return false }
+
+        for set in parameterSets where set.count > 3 {
+            let nalType = (set[set.startIndex] >> 1) & 0x3F
+            guard nalType == 33 else { continue }
+            return (set[set.startIndex + 3] & 0x1F) == 2
+        }
+        return false
+    }
+
     private static func makeSession(
-        formatDescription: CMFormatDescription
+        formatDescription: CMFormatDescription,
+        tenBit: Bool
     ) throws -> VTDecompressionSession {
         let specification: [CFString: Any] = [
             kVTVideoDecoderSpecification_EnableHardwareAcceleratedVideoDecoder: true
         ]
+        let pixelFormat = tenBit
+            ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+            : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         let attributes: [CFString: Any] = [
-            kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            kCVPixelBufferPixelFormatTypeKey: pixelFormat,
             kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary,
             kCVPixelBufferMetalCompatibilityKey: true
         ]

@@ -245,3 +245,35 @@ struct CombinedDiscoveryTests {
         #expect(merged.message == nil)
     }
 }
+
+struct VideoDecoderOutputFormatTests {
+    /// The first four bytes of an HEVC SPS: the two-byte NAL header (type 33),
+    /// the parameter-set and sub-layer byte, and the byte that carries the profile.
+    private func spsData(profile: UInt8) -> Data {
+        Data([0x42, 0x01, 0x01, profile, 0x60, 0x00, 0x00, 0x03])
+    }
+
+    private let vps = Data([0x40, 0x01, 0x0C, 0x01])
+
+    @Test func asksForTenBitOutputOnAMain10Stream() {
+        let sets = [vps, spsData(profile: 0x02)]
+
+        #expect(VideoDecoder.isMain10(codec: .h265, parameterSets: sets))
+    }
+
+    @Test func keepsEightBitOutputOnAMainProfileStream() {
+        let sets = [vps, spsData(profile: 0x01)]
+
+        #expect(!VideoDecoder.isMain10(codec: .h265, parameterSets: sets))
+    }
+
+    @Test func neverAsksForTenBitOutputOnH264() {
+        let sets = [Data([0x67, 0x42, 0x00, 0x1E]), Data([0x68, 0xCE, 0x3C, 0x80])]
+
+        #expect(!VideoDecoder.isMain10(codec: .h264, parameterSets: sets))
+    }
+
+    @Test func staysEightBitWhenNoSPSArrived() {
+        #expect(!VideoDecoder.isMain10(codec: .h265, parameterSets: [vps]))
+    }
+}
