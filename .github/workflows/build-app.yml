@@ -13,7 +13,11 @@ on:
     branches:
       - main
     paths:
-      - .github/workflows/build-app.yml
+      - PlayStream/**
+      - PlayStreamTests/**
+      - PlayStreamWidgetExtension/**
+      - PlayStream.xcodeproj/**
+      - Frameworks/**
 
 permissions:
   contents: read

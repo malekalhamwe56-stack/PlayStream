@@ -48,7 +48,9 @@ import CoreMedia
 final class ChiakiEngine: StreamEngineProviding {
     static let shared = ChiakiEngine()
 
-    private let lock = NSLock()
+    /// The session is created and dropped from a task, so what is running is
+    /// read and written on this one queue rather than behind a lock.
+    private let stateQueue = DispatchQueue(label: "app.playstream.chiaki.state")
     private var session: ChiakiSession?
 
     private init() {
@@ -92,33 +94,32 @@ final class ChiakiEngine: StreamEngineProviding {
         )
         try session.start()
 
-        lock.lock()
-        self.session?.stop()
-        self.session = session
-        lock.unlock()
+        stateQueue.sync {
+            self.session?.stop()
+            self.session = session
+        }
 
         return StreamSession(descriptor: session.descriptor, samples: session.samples)
     }
 
     func stop() {
-        lock.lock()
-        let running = session
-        session = nil
-        lock.unlock()
+        let running = stateQueue.sync { () -> ChiakiSession? in
+            let running = session
+            session = nil
+            return running
+        }
         running?.stop()
     }
 
     func send(_ input: ControllerInput) {
-        lock.lock()
-        let running = session
-        lock.unlock()
+        let running = stateQueue.sync { session }
         running?.send(input)
     }
 
     /// A completed registration leaves the console's key and the "morning" key,
     /// sixteen bytes each, in one Keychain entry.
     private func registration(for console: ConsoleProfile) -> Data? {
-        let store = PairingCredentialStore()
+        let store: PairingCredentialStoring = KeychainPairingCredentialStore()
         guard let credential = try? store.credential(for: console.id),
               !credential.isExpired(),
               credential.registrationKey.count == 32
