@@ -53,6 +53,7 @@ xcodebuild archive \
 	CODE_SIGNING_ALLOWED=NO \
 	DEVELOPMENT_TEAM="${APPLE_TEAM_ID:-}" \
 	CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+	DEBUG_INFORMATION_FORMAT=dwarf-with-dsym \
 	SWIFT_INCLUDE_PATHS="$SLICE/Headers" \
 	LIBRARY_SEARCH_PATHS="$SLICE" \
 	OTHER_LDFLAGS='$(inherited) -lChiakiKit' \
@@ -62,7 +63,8 @@ xcodebuild archive \
 APP="$ARCHIVE/Products/Applications/PlayStream.app"
 WIDGET="$APP/PlugIns/PlayStreamWidgetExtension.appex"
 
-nm "$APP/PlayStream" | grep ck_session_create >/dev/null ||
+# An archive strips the app's symbols, so the engine is looked for in the dSYM.
+nm "$ARCHIVE/dSYMs/PlayStream.app.dSYM/Contents/Resources/DWARF/PlayStream" | grep ck_session_create >/dev/null ||
 	{ echo "error: the app was built without the engine library" >&2; exit 1; }
 [ -f "$APP/PrivacyInfo.xcprivacy" ] || { echo "error: the privacy manifest is missing" >&2; exit 1; }
 
