@@ -667,7 +667,7 @@ struct ChiakiConsoleWaker: ConsoleWaking {
             )
         }
 
-        var key = [UInt8](registrationKey.prefix(16))
+        let key = [UInt8](registrationKey.prefix(16))
         let isPS5 = console.model != .playStation4
 
         let status: Int32 = console.host.withCString { host in
@@ -753,7 +753,7 @@ private final class StatusWaiter {
         // about what it has open.
         guard status.state != CK_HOST_STATE_UNKNOWN else { return }
 
-        let title = Self.string(status.running_app_name)
+        let title = Self.runningAppName(status)
         finish(ConsoleRunningStatus(consoleID: consoleID, title: title))
     }
 
@@ -780,13 +780,18 @@ private final class StatusWaiter {
         }
     }
 
-    /// A C string from the bridge, and nil when the console named nothing.
-    private static func string(_ buffer: CKHostStatus) -> String? {
-        var field = buffer.running_app_name
-        let value = withUnsafeBytes(of: &field) { raw -> String in
-            let bytes = raw.prefix { $0 != 0 }
-            return String(decoding: bytes, as: UTF8.self)
+    /// The console's running-app field as text, and nil when it named nothing.
+    /// The field arrives as a C array of 128 bytes, so it is read through its
+    /// address and cut at the first zero byte.
+    private static func runningAppName(_ status: CKHostStatus) -> String? {
+        var status = status
+        let value = withUnsafePointer(to: &status.running_app_name) { pointer in
+            pointer.withMemoryRebound(to: UInt8.self, capacity: 128) { bytes in
+                let field = UnsafeBufferPointer(start: bytes, count: 128)
+                return String(decoding: field.prefix { $0 != 0 }, as: UTF8.self)
+            }
         }
+
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
     }
