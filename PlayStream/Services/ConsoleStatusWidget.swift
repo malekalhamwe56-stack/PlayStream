@@ -244,6 +244,19 @@ final class ConsoleStatusWidgetStore {
         return try? decoder.decode(WidgetConsoleStatus.self, from: data)
     }
 
+    // MARK: - Renaming
+
+    /// Keeps the widget's name for a console in step with the saved profile.
+    /// Only the name changes: what the last check measured, and when, stay as
+    /// they were, so the widget never presents an old figure as a new one.
+    func rename(consoleID: UUID, to name: String) {
+        guard var status = load(), status.consoleID == consoleID else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, status.consoleName != trimmed else { return }
+        status.consoleName = trimmed
+        save(status)
+    }
+
     // MARK: - Recent sessions
 
     func saveSessions(_ recent: WidgetRecentSessions) {

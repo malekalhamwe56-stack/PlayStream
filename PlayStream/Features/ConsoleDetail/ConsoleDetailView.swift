@@ -97,7 +97,7 @@ struct ConsoleDetailView: View {
             VStack(alignment: .leading, spacing: 18) {
                 header(for: profile)
                 detailsCard(for: profile)
-                reportedCard
+                reportedCard(for: profile)
                 routeCard(for: profile)
                 connectionCard(for: profile)
                 wakeCard(for: profile)
@@ -170,8 +170,10 @@ struct ConsoleDetailView: View {
 
     /// What the console says about itself, read from its own status reply. The
     /// figures are current only when the console answered; otherwise the last ones
-    /// it reported are kept, with the time, so they read as the past.
-    private var reportedCard: some View {
+    /// it reported are kept, with the time, so they read as the past. Its own
+    /// name can be taken as the saved profile's name, which is only ever saved
+    /// on this iPhone.
+    private func reportedCard(for profile: ConsoleProfile) -> some View {
         let details = reported
 
         return VStack(alignment: .leading, spacing: 14) {
@@ -202,6 +204,25 @@ struct ConsoleDetailView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(Palette.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
+
+            if let reportedName = details.reportedName(differingFrom: profile.name) {
+                Button {
+                    consoleStore.rename(id: profile.id, to: reportedName)
+                    AppServices.live.widgetStatus.rename(consoleID: profile.id, to: reportedName)
+                } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: "tag")
+                            .font(.system(size: 15, weight: .semibold))
+                        Text("Use console's name")
+                    }
+                }
+                .buttonStyle(SecondaryActionButtonStyle())
+
+                Text("Only the name saved on this iPhone changes. Nothing changes on the console itself.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardSurface(padding: 18, cornerRadius: 24)

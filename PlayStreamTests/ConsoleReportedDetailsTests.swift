@@ -135,4 +135,31 @@ struct ConsoleReportedDetailsTests {
         #expect(again.isCurrent)
         #expect(again.systemVersionLabel == "5.20")
     }
+
+    @Test func theConsolesNameIsOfferedOnlyWhileItDiffersFromTheSavedOne() {
+        let details = ConsoleReportedDetails.unknown.updated(with: status(), answered: true)
+
+        #expect(details.reportedName(differingFrom: "Living room") == "Living room PS5")
+        // Once the saved name is the console's own, there is nothing left to offer.
+        #expect(details.reportedName(differingFrom: "Living room PS5") == nil)
+        #expect(details.reportedName(differingFrom: "Living room PS5\n") == nil)
+    }
+
+    @Test func theNameItReportedBeforeGoingQuietIsStillOffered() {
+        let reported = ConsoleReportedDetails.unknown.updated(with: status(), answered: true)
+        let silent = reported.updated(with: nil, answered: false)
+
+        #expect(silent.isCurrent == false)
+        #expect(silent.reportedName(differingFrom: "Living room") == "Living room PS5")
+    }
+
+    @Test func aConsoleThatNeverReportedANameOffersNone() {
+        #expect(ConsoleReportedDetails.unknown.reportedName(differingFrom: "Living room") == nil)
+
+        let emptyFacts = ConsoleReportedDetails(
+            state: .reported(ConsoleReportedFacts()),
+            at: now
+        )
+        #expect(emptyFacts.reportedName(differingFrom: "Living room") == nil)
+    }
 }

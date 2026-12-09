@@ -133,6 +133,15 @@ struct ConsoleReportedDetails: Equatable {
         }
     }
 
+    /// The name the saved profile could take: the nickname the console reported
+    /// when it last answered, and only when that differs from the name it has
+    /// now. A console that never reported one offers none.
+    func reportedName(differingFrom currentName: String) -> String? {
+        guard let nickname = facts?.nickname else { return nil }
+        let current = currentName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return nickname == current ? nil : nickname
+    }
+
     /// The state after a check: the reply when the console answered, and the last
     /// figures kept when it stayed silent.
     func updated(with status: ConsoleRunningStatus?, answered: Bool) -> ConsoleReportedDetails {

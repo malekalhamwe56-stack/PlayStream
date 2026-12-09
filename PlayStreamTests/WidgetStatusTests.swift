@@ -115,6 +115,32 @@ struct WidgetStatusStoreTests {
 
         #expect(store.load() == nil)
     }
+
+    @Test func renamingKeepsTheWidgetsNameForTheConsoleInStep() throws {
+        let store = ConsoleStatusWidgetStore(defaults: makeDefaults())
+        let status = makeStatus()
+        store.save(status)
+        let consoleID = try #require(status.consoleID)
+
+        store.rename(consoleID: consoleID, to: "Living room PS5")
+
+        let loaded = try #require(store.load())
+        #expect(loaded.consoleName == "Living room PS5")
+        // What the check measured, and when, are untouched by a rename.
+        #expect(loaded.consoleModel == "PlayStation 5")
+        #expect(loaded.roundTrip == 0.012)
+        #expect(abs(loaded.checkedAt.timeIntervalSince(status.checkedAt)) < 1)
+    }
+
+    @Test func renamingAnotherConsoleLeavesTheWidgetsNameAlone() throws {
+        let store = ConsoleStatusWidgetStore(defaults: makeDefaults())
+        store.save(makeStatus())
+
+        store.rename(consoleID: UUID(), to: "Bedroom")
+
+        let loaded = try #require(store.load())
+        #expect(loaded.consoleName == "Living room")
+    }
 }
 
 struct DashboardWritesTheWidgetTests {
