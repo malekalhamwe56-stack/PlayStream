@@ -29,12 +29,46 @@ struct StreamQualitySettings: Codable, Equatable {
     var manualBitrateMbps: Int
     var isHDR: Bool
     var usesHardwareDecoding: Bool
+    /// Keeps a short buffer of the picture so a burst of lost packets is ridden
+    /// out instead of freezing the screen. It costs a little latency.
+    var networkSmoothing: Bool = true
 
     var bitrateLabel: String {
         switch bitrateMode {
         case .automatic: return "Automatic"
         case .manual: return "\(manualBitrateMbps) Mb/s"
         }
+    }
+
+    /// Settings saved before smoothing had a switch keep the engine's own default,
+    /// so an older stored choice still loads rather than being thrown away.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        resolution = try container.decode(StreamResolution.self, forKey: .resolution)
+        frameRate = try container.decode(StreamFrameRate.self, forKey: .frameRate)
+        bitrateMode = try container.decode(BitrateMode.self, forKey: .bitrateMode)
+        manualBitrateMbps = try container.decode(Int.self, forKey: .manualBitrateMbps)
+        isHDR = try container.decode(Bool.self, forKey: .isHDR)
+        usesHardwareDecoding = try container.decode(Bool.self, forKey: .usesHardwareDecoding)
+        networkSmoothing = try container.decodeIfPresent(Bool.self, forKey: .networkSmoothing) ?? true
+    }
+
+    init(
+        resolution: StreamResolution,
+        frameRate: StreamFrameRate,
+        bitrateMode: BitrateMode,
+        manualBitrateMbps: Int,
+        isHDR: Bool,
+        usesHardwareDecoding: Bool,
+        networkSmoothing: Bool = true
+    ) {
+        self.resolution = resolution
+        self.frameRate = frameRate
+        self.bitrateMode = bitrateMode
+        self.manualBitrateMbps = manualBitrateMbps
+        self.isHDR = isHDR
+        self.usesHardwareDecoding = usesHardwareDecoding
+        self.networkSmoothing = networkSmoothing
     }
 }
 
@@ -48,6 +82,9 @@ struct StreamQualityOptions: Equatable {
     var bitrateRange: ClosedRange<Int>?
     var supportsHDR: Bool
     var supportsHardwareDecodingToggle: Bool
+    /// Whether the engine can keep a short buffer of the picture and ride out a
+    /// burst of lost packets.
+    var supportsNetworkSmoothing: Bool = false
     var recommended: StreamQualitySettings
     var headline: String
     var summary: String
@@ -61,6 +98,7 @@ struct StreamQualityOptions: Equatable {
             || bitrateRange != nil
             || supportsHDR
             || supportsHardwareDecodingToggle
+            || supportsNetworkSmoothing
     }
 
     func isSupported(_ resolution: StreamResolution) -> Bool {
@@ -94,7 +132,8 @@ struct StreamQualityOptions: Equatable {
             "Frame rate is not offered: no engine reported which rates it accepts.",
             "Bitrate is not offered: no engine reported a bitrate range.",
             "HDR is not offered: no engine reported HDR support.",
-            "Hardware decoding is not offered: no engine reported a decoder to switch."
+            "Hardware decoding is not offered: no engine reported a decoder to switch.",
+            "Packet-loss smoothing is not offered: no engine is linked to buffer the picture, so the switch would do nothing."
         ]
     )
 
@@ -103,6 +142,7 @@ struct StreamQualityOptions: Equatable {
         frameRate: StreamFrameRate,
         bitrateRange: ClosedRange<Int>,
         supportsHDR: Bool,
+        supportsNetworkSmoothing: Bool = true,
         engineName: String
     ) -> StreamQualityOptions {
         StreamQualityOptions(
@@ -111,13 +151,15 @@ struct StreamQualityOptions: Equatable {
             bitrateRange: bitrateRange,
             supportsHDR: supportsHDR,
             supportsHardwareDecodingToggle: true,
+            supportsNetworkSmoothing: supportsNetworkSmoothing,
             recommended: StreamQualitySettings(
                 resolution: resolution,
                 frameRate: frameRate,
                 bitrateMode: .automatic,
                 manualBitrateMbps: bitrateRange.lowerBound,
                 isHDR: supportsHDR,
-                usesHardwareDecoding: true
+                usesHardwareDecoding: true,
+                networkSmoothing: supportsNetworkSmoothing
             ),
             headline: "\(engineName) reports these options",
             summary: "Only the options \(engineName) accepts are shown here.",
@@ -172,5 +214,11 @@ enum StreamQualityCost {
         isOn
             ? "Hardware decoding is done by the video chip, which is faster and uses less power."
             : "Software decoding is slower and warmer, and may drop frames."
+    }
+
+    static func networkSmoothing(_ isOn: Bool) -> String {
+        isOn
+            ? "A lost burst of packets is ridden out from a short buffer instead of freezing the picture: it costs up to a few hundredths of a second of extra latency."
+            : "The picture is shown the moment it arrives: the least latency, but one lost packet can freeze the screen until the console sends a fresh frame."
     }
 }

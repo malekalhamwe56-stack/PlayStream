@@ -75,6 +75,9 @@ struct StreamingSettingsView: View {
                         if options.supportsHardwareDecodingToggle {
                             hardwareCard
                         }
+                        if options.supportsNetworkSmoothing {
+                            smoothingCard
+                        }
                         if !options.hiddenNotes.isEmpty {
                             hiddenCard
                         }
@@ -278,6 +281,18 @@ struct StreamingSettingsView: View {
             warning: settings.usesHardwareDecoding
                 ? nil
                 : "With hardware decoding off, this iPhone decodes on its processor: expect dropped frames and a warmer phone."
+        )
+    }
+
+    /// The picture's short buffer, which rides out a burst of lost packets.
+    private var smoothingCard: some View {
+        toggleCard(
+            title: "Smooth out packet loss",
+            isOn: Binding(
+                get: { settings.networkSmoothing },
+                set: { value in update { $0.networkSmoothing = value } }
+            ),
+            note: StreamQualityCost.networkSmoothing(settings.networkSmoothing)
         )
     }
 

@@ -17,7 +17,10 @@ struct StreamQualityOptionsTests {
         #expect(options.bitrateRange == nil)
         #expect(options.supportsHDR == false)
         #expect(options.supportsHardwareDecodingToggle == false)
-        #expect(options.hiddenNotes.count == 5)
+        #expect(options.supportsNetworkSmoothing == false)
+        #expect(options.hiddenNotes.count == 6)
+        // The switch that would do nothing is named, not offered.
+        #expect(options.hiddenNotes.contains { $0.contains("Packet-loss smoothing") })
     }
 
     @Test func anEngineThatCapsAt1440pDoesNotOffer4K() {
@@ -60,6 +63,31 @@ struct StreamQualityOptionsTests {
         #expect(StreamQualityCost.bitrate(mode: .manual, manual: 20).contains("20"))
         #expect(StreamQualityCost.hdr(true).isEmpty == false)
         #expect(StreamQualityCost.hardwareDecoding(false).isEmpty == false)
+    }
+
+    @Test func theSmoothingLineSaysWhatItCostsAndWhatItGains() {
+        let on = StreamQualityCost.networkSmoothing(true)
+        let off = StreamQualityCost.networkSmoothing(false)
+
+        #expect(on.contains("buffer"))
+        #expect(on.contains("latency"))
+        #expect(off.contains("latency"))
+        #expect(on != off)
+    }
+
+    @Test func anEngineThatSmoothsReportsTheSwitch() {
+        let options = StreamQualityOptions.available(
+            resolution: .hd1080,
+            frameRate: .fps60,
+            bitrateRange: 5...50,
+            supportsHDR: true,
+            supportsNetworkSmoothing: true,
+            engineName: "Test engine"
+        )
+
+        #expect(options.supportsNetworkSmoothing)
+        #expect(options.recommended.networkSmoothing)
+        #expect(options.hiddenNotes.isEmpty)
     }
 }
 
@@ -158,5 +186,36 @@ struct StreamQualityStoreTests {
 
         #expect(store.consoleSettings[consoleID] == nil)
         #expect(store.settings(for: consoleID) == store.globalSettings)
+    }
+
+    @Test func theSmoothingSwitchIsKeptForEachConsole() {
+        let defaults = makeDefaults()
+        let store = StreamQualityStore(defaults: defaults, recommended: recommended)
+        let livingRoom = UUID()
+        let bedroom = UUID()
+
+        store.update({ $0.networkSmoothing = false }, for: livingRoom)
+
+        #expect(store.settings(for: livingRoom).networkSmoothing == false)
+        // The console without its own entry follows the default, which still smooths.
+        #expect(store.settings(for: bedroom).networkSmoothing)
+
+        let reloaded = StreamQualityStore(defaults: defaults, recommended: recommended)
+        #expect(reloaded.settings(for: livingRoom).networkSmoothing == false)
+    }
+
+    @Test func settingsSavedBeforeTheSwitchKeepSmoothingOn() {
+        let defaults = makeDefaults()
+        // A snapshot written before the switch existed: the smoothing key is absent.
+        let old = """
+        {"global":{"resolution":"hd1080","frameRate":"fps60","bitrateMode":"automatic",\
+        "manualBitrateMbps":20,"isHDR":false,"usesHardwareDecoding":true},"consoles":[]}
+        """
+        defaults.set(Data(old.utf8), forKey: "playstream.streamQuality")
+
+        let store = StreamQualityStore(defaults: defaults, recommended: recommended)
+
+        #expect(store.globalSettings.resolution == .hd1080)
+        #expect(store.globalSettings.networkSmoothing)
     }
 }

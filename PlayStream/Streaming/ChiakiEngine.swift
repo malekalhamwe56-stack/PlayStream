@@ -93,6 +93,7 @@ final class ChiakiEngine: StreamEngineProviding {
             frameRate: .fps60,
             bitrateRange: 5...50,
             supportsHDR: true,
+            supportsNetworkSmoothing: true,
             engineName: "chiaki-ng"
         )
     }
@@ -225,7 +226,9 @@ final class ChiakiSession {
             packet_loss_max: 0.05,
             verbose_log: false,
             enable_takion_v20: isPS5,
-            network_smoothing: true
+            // The switch on the Streaming screen: chiaki-ng's own smoothing, which
+            // waits a little longer for a late packet instead of freezing.
+            network_smoothing: quality.networkSmoothing
         )
 
         // A C array of sixteen bytes arrives as a tuple, so both keys are copied
