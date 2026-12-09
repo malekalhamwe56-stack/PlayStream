@@ -59,6 +59,7 @@ final class DashboardViewModel: ObservableObject {
     private let inspector: NetworkInspector
     private let appPreferences: AppPreferencesStore
     private let widgetStatus: ConsoleStatusWidgetStore
+    private let connectionLog: ConnectionLogStore
     private var routeMonitor: RouteMonitor?
     private var cancellables: Set<AnyCancellable> = []
     private var hasStarted = false
@@ -75,6 +76,7 @@ final class DashboardViewModel: ObservableObject {
         streamQuality: StreamQualityStore = AppServices.live.streamQuality,
         appPreferences: AppPreferencesStore = AppServices.live.appPreferences,
         widgetStatus: ConsoleStatusWidgetStore = AppServices.live.widgetStatus,
+        connectionLog: ConnectionLogStore = AppServices.live.connectionLog,
         inspector: NetworkInspector = NetworkInspector()
     ) {
         consoleStore = consoles
@@ -85,6 +87,7 @@ final class DashboardViewModel: ObservableObject {
         self.streamQuality = streamQuality
         self.appPreferences = appPreferences
         self.widgetStatus = widgetStatus
+        self.connectionLog = connectionLog
         self.inspector = inspector
 
         streamQuality.objectWillChange
@@ -194,6 +197,19 @@ final class DashboardViewModel: ObservableObject {
         Array(sessionHistory.prefix(3))
     }
 
+    /// What the selected console last played, read from the newest session
+    /// recorded for it. Another console's sessions are never read here, so the
+    /// card names a game that really ran on the console it shows.
+    var lastPlayed: SessionRecord? {
+        guard let console = activeConsole else { return nil }
+        return ConsoleHistory.make(
+            records: sessionHistory,
+            consoleID: console.id,
+            consoleName: console.name,
+            consoleModel: console.model
+        ).lastSession
+    }
+
     var isChecking: Bool {
         status == .checking
     }
@@ -267,6 +283,15 @@ final class DashboardViewModel: ObservableObject {
             status = .unreachable(result.failureReason ?? "The console did not answer.")
         }
         writeWidgetStatus(for: console, result: result)
+
+        // Every check this iPhone runs is kept, with what it measured.
+        connectionLog.record(
+            ConnectionLogEntry.make(
+                consoleName: console.name,
+                route: inspector.route(to: console.host),
+                result: result
+            )
+        )
     }
 
     /// Hands the widget what this check actually found, so the widget shows a

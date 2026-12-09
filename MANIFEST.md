@@ -42,6 +42,7 @@ Total: 108 Swift files, 1 Xcode project, 2 plists, 1 licence, 3 documents.
 | `SessionSortOrder.swift` | Newest first or longest first, remembered |
 | `SessionConsoleFilter.swift` | The console chips above the history |
 | `ConsoleHistory.swift` | One console's own sessions and totals |
+| `ConnectionLog.swift` | Every check the app ran, newest fifty, nothing secret |
 | `PlayTimeSummary.swift` | Play time per period, the comparison, the labels |
 | `PlayStreamBackup.swift` | The backup file format and its limits |
 | `StreamPreferences.swift` | Resolution and frame-rate choices |
@@ -147,8 +148,8 @@ Total: 108 Swift files, 1 Xcode project, 2 plists, 1 licence, 3 documents.
 | --- | --- |
 | `Splash/SplashView.swift` | The opening mark |
 | `Onboarding/OnboardingView.swift` | Three pages, shown once |
-| `Dashboard/DashboardView.swift` | The dashboard and the session row |
-| `Dashboard/DashboardViewModel.swift` | Console state, probe, connect, route, widget status |
+| `Dashboard/DashboardView.swift` | The dashboard, what the console last played, the session row |
+| `Dashboard/DashboardViewModel.swift` | Console state, probe, connect, route, last played, widget status |
 | `Discovery/ConsoleDiscoveryView.swift` | The scan screen and its states |
 | `Discovery/DiscoveryViewModel.swift` | Runs the scan |
 | `Discovery/ManualConsoleSheet.swift` | Add a console by address |
@@ -167,6 +168,7 @@ Total: 108 Swift files, 1 Xcode project, 2 plists, 1 licence, 3 documents.
 | `Diagnostics/DiagnosticsView.swift` | The diagnostics screen |
 | `Diagnostics/DiagnosticsViewModel.swift` | Sampling and the full test |
 | `Settings/SettingsSheet.swift` | Settings, and the session history sheet |
+| `Settings/ConnectionLogView.swift` | The connection log and its totals |
 | `Settings/StreamingSettingsView.swift` | Quality |
 | `Settings/AudioSettingsView.swift` | Audio |
 | `Settings/ControllerSettingsView.swift` | Controllers |
@@ -192,7 +194,7 @@ Total: 108 Swift files, 1 Xcode project, 2 plists, 1 licence, 3 documents.
 | `Info.plist` | The extension's bundle |
 | `PlayStreamWidgetExtension.entitlements` | The shared App Group |
 
-## Tests — `PlayStreamTests/` (31 files)
+## Tests — `PlayStreamTests/` (33 files)
 
 `PlayStreamTests.swift` (dashboard), `SSDPParserTests`, `ConsoleStoreTests`,
 `ValueTests`, `PairingTests`, `StreamingTests`, `ControllerTests`,
@@ -203,7 +205,8 @@ Total: 108 Swift files, 1 Xcode project, 2 plists, 1 licence, 3 documents.
 `SessionDetailTests`, `RemoteConnectionTests`, `StreamQualityTests`,
 `ConsoleSwitcherTests`, `ConsoleSwitcherReorderTests`, `AppLockTests`,
 `SessionShareTests`, `ControllerPresetTests`, `PlayTimeGoalTests`,
-`ConsoleHistoryTests`, `SessionNoteTests`, `QuickActionTests`.
+`ConsoleHistoryTests`, `SessionNoteTests`, `QuickActionTests`,
+`ConnectionLogTests`.
 
 `PlayStreamUITests/` holds the two launch tests the template ships with.
 

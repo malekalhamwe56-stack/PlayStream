@@ -117,7 +117,7 @@ struct AVSyncControllerTests {
 
 struct StreamMetricsTests {
     @Test func reportsNothingBeforeAnythingArrives() {
-        let recorder = StreamMetricsRecorder()
+        var recorder = StreamMetricsRecorder()
         let metrics = recorder.snapshot(at: 100)
 
         #expect(metrics.hasVideo == false)

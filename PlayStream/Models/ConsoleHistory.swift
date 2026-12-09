@@ -14,6 +14,11 @@ struct ConsoleHistory: Equatable {
     var isEmpty: Bool { sessions.isEmpty }
     var sessionCount: Int { sessions.count }
 
+    /// The newest session this console recorded, which is the one the dashboard
+    /// names as what it last played. Another console's sessions never reach it,
+    /// because `make` leaves them out.
+    var lastSession: SessionRecord? { sessions.first }
+
     var totalDuration: TimeInterval {
         sessions.reduce(0) { $0 + $1.duration }
     }

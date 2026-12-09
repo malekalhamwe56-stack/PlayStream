@@ -79,8 +79,31 @@ struct ConsoleHistoryView: View {
             .padding(.top, 8)
 
             Spacer(minLength: 0)
+
+            Menu {
+                ShareLink(item: shareText) {
+                    Label("Share as text", systemImage: "square.and.arrow.up")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Palette.textSecondary)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(Palette.card))
+                    .overlay(Circle().strokeBorder(Palette.border, lineWidth: 1))
+            }
+            .accessibilityLabel("More")
         }
         .padding(.top, 2)
+    }
+
+    /// This console's history as the text its Share action hands out, read from
+    /// the same records the screen lists.
+    private var shareText: String {
+        ConsoleHistoryText.make(
+            consoleName: profile?.name ?? "Console",
+            history: history
+        )
     }
 
     /// "PlayStation 5 · 192.168.1.42", the model and the address the console

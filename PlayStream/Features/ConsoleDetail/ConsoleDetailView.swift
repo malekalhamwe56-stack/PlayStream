@@ -399,6 +399,15 @@ struct ConsoleDetailView: View {
         } else {
             probeState = .unreachable(result.failureReason ?? "The console did not answer.")
         }
+
+        // The check is kept in the log, with the route it went by.
+        AppServices.live.connectionLog.record(
+            ConnectionLogEntry.make(
+                consoleName: profile.name,
+                route: inspector.route(to: profile.host),
+                result: result
+            )
+        )
     }
 
     private static let dateFormatter: DateFormatter = {

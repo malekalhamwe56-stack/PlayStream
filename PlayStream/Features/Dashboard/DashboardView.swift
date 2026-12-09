@@ -209,6 +209,8 @@ struct DashboardView: View {
                     .padding(.top, 2)
             }
 
+            lastPlayedRow(console)
+
             HStack(alignment: .center, spacing: 14) {
                 Button {
                     Task { await model.connect() }
@@ -250,6 +252,75 @@ struct DashboardView: View {
             RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .strokeBorder(Palette.border, lineWidth: 1)
         )
+    }
+
+    /// What this console last played, read from the newest session recorded for
+    /// it. It opens this console's own history, and a console with nothing in
+    /// the history says so rather than showing another console's game.
+    private func lastPlayedRow(_ console: ConsoleProfile) -> some View {
+        NavigationLink {
+            ConsoleHistoryView(profileID: console.id)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "play.circle.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Palette.accent)
+                    .frame(width: 28, height: 28)
+                    .background(Circle().fill(Palette.accent.opacity(0.14)))
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("LAST PLAYED")
+                        .font(.system(size: 10, weight: .semibold))
+                        .tracking(1.4)
+                        .foregroundStyle(Palette.textSecondary)
+
+                    if let record = model.lastPlayed {
+                        Text(record.title)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Palette.textPrimary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+
+                        Text(record.whenLabel)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Palette.textSecondary)
+                            .lineLimit(1)
+                    } else {
+                        Text("Nothing played here yet")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Palette.textPrimary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                }
+
+                Spacer(minLength: 8)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Palette.textTertiary)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Palette.well)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(Palette.border, lineWidth: 1)
+            )
+            .accessibilityElement(children: .combine)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(lastPlayedLabel)
+    }
+
+    private var lastPlayedLabel: String {
+        guard let record = model.lastPlayed else {
+            return "Last played: nothing played on this console yet. Open its history"
+        }
+        return "Last played \(record.title), \(record.whenLabel). Open this console's history"
     }
 
     private var emptyHero: some View {

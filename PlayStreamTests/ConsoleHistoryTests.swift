@@ -93,6 +93,47 @@ struct ConsoleHistoryTests {
         #expect(summary.lastPlayedLabel(now: now) == "Today")
     }
 
+    @Test func theLastPlayedIsTheNewestSessionOnThisConsole() throws {
+        let lastPlayed = try #require(history.lastSession)
+
+        #expect(lastPlayed.title == "Astro's Playroom")
+        #expect(lastPlayed.startedAt == now)
+    }
+
+    @Test func anotherConsolesNewerSessionIsNeverTheLastPlayed() throws {
+        let bedroomHistory = ConsoleHistory.make(
+            records: records,
+            consoleID: bedroom.id,
+            consoleName: bedroom.name,
+            consoleModel: bedroom.model
+        )
+
+        let lastPlayed = try #require(bedroomHistory.lastSession)
+
+        #expect(lastPlayed.title == "Bloodborne")
+        // The living room's session ran later, so it is the one the dashboard
+        // does not name for this console.
+        #expect(lastPlayed.startedAt < now)
+    }
+
+    @Test func aConsoleWithNothingRecordedHasNothingLastPlayed() {
+        let history = ConsoleHistory.make(
+            records: records,
+            consoleID: UUID(),
+            consoleName: "Office",
+            consoleModel: .playStation5
+        )
+
+        #expect(history.lastSession == nil)
+    }
+
+    @Test func theLastPlayedSaysHowLongItRan() throws {
+        let lastPlayed = try #require(history.lastSession)
+
+        #expect(lastPlayed.durationLabel == "1 h 05 min")
+        #expect(lastPlayed.whenLabel.hasPrefix("Today"))
+    }
+
     @Test func theLastPlayedSaysHowLongAgo() {
         let threeDaysAgo = calendar.date(byAdding: .day, value: -3, to: now) ?? now
         let twoWeeksAgo = calendar.date(byAdding: .day, value: -16, to: now) ?? now
@@ -165,5 +206,122 @@ struct ConsoleHistoryTests {
 
         #expect(original.map { $0.title } == ["Astro's Playroom", "Gran Turismo 7", "Bloodborne"])
         #expect(original.reduce(0) { $0 + $1.duration } == 205 * 60)
+    }
+}
+
+
+struct ConsoleHistoryTextTests {
+    private let calendar = Calendar.current
+    private let now = Date()
+
+    private func makeRecord(
+        title: String,
+        startedAt: Date,
+        duration: TimeInterval
+    ) -> SessionRecord {
+        SessionRecord(
+            consoleName: "Living room",
+            title: title,
+            startedAt: startedAt,
+            duration: duration,
+            consoleModel: .playStation5
+        )
+    }
+
+    private var history: ConsoleHistory {
+        ConsoleHistory.make(
+            records: [
+                makeRecord(title: "Astro's Playroom", startedAt: now, duration: 65 * 60),
+                makeRecord(
+                    title: "Gran Turismo 7",
+                    startedAt: now.addingTimeInterval(-24 * 3_600),
+                    duration: 110 * 60
+                )
+            ],
+            consoleID: UUID(),
+            consoleName: "Living room",
+            consoleModel: .playStation5
+        )
+    }
+
+    @Test func theTextNamesTheConsoleAndWhatItTotals() {
+        let text = ConsoleHistoryText.make(
+            consoleName: "Living room",
+            history: history,
+            now: now,
+            calendar: calendar
+        )
+
+        #expect(text.contains("Living room — 2 h 55 min on 2 sessions"))
+    }
+
+    @Test func theTextSaysWhenItWasLastPlayedAndItsLongestSession() {
+        let text = ConsoleHistoryText.make(
+            consoleName: "Living room",
+            history: history,
+            now: now,
+            calendar: calendar
+        )
+
+        #expect(text.contains("Last played Today · longest session 1 h 50 min"))
+    }
+
+    @Test func eachSessionIsOneLineNewestFirst() throws {
+        let text = ConsoleHistoryText.make(
+            consoleName: "Living room",
+            history: history,
+            now: now,
+            calendar: calendar
+        )
+
+        let lines = text.split(separator: "\n").map(String.init)
+        let sessions = try #require(lines.last(where: { $0.contains("Astro's Playroom") }))
+        let earlier = try #require(lines.last(where: { $0.contains("Gran Turismo 7") }))
+
+        #expect(sessions.hasPrefix("Astro's Playroom — Today, 1 h 05 min"))
+        #expect(earlier.hasPrefix("Gran Turismo 7 — Yesterday, 1 h 50 min"))
+
+        // The newest session comes first in the text.
+        let order = lines.compactMap { line -> String? in
+            if line.contains("Astro's Playroom") { return "newest" }
+            if line.contains("Gran Turismo 7") { return "older" }
+            return nil
+        }
+        #expect(order == ["newest", "older"])
+    }
+
+    @Test func aConsoleWithNothingRecordedSaysSo() {
+        let empty = ConsoleHistory.make(
+            records: [],
+            consoleID: UUID(),
+            consoleName: "Living room",
+            consoleModel: .playStation5
+        )
+
+        let text = ConsoleHistoryText.make(consoleName: "Living room", history: empty)
+
+        #expect(text == "Living room has no session recorded on this iPhone.")
+    }
+
+    @Test func aNoteIsLeftOutOfTheText() {
+        let record = makeRecord(title: "Astro's Playroom", startedAt: now, duration: 42 * 60)
+        let notes = SessionNoteStore(defaults: UserDefaults(suiteName: "playstream.historytext.\(UUID().uuidString)")!)
+        notes.set("Aim assist off, much better.", for: record.id)
+
+        let history = ConsoleHistory.make(
+            records: [record],
+            consoleID: UUID(),
+            consoleName: "Living room",
+            consoleModel: .playStation5
+        )
+        let text = ConsoleHistoryText.make(
+            consoleName: "Living room",
+            history: history,
+            now: now,
+            calendar: calendar
+        )
+
+        #expect(text.contains("Aim assist off") == false)
+        #expect(text.contains("Astro's Playroom"))
     }
 }

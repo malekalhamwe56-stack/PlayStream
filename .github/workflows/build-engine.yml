@@ -1,0 +1,66 @@
+name: Build the engine library
+
+# Builds the iOS engine library (ChiakiKit.xcframework) on a Mac, then keeps the
+# result in the repository, where the app's target links it through
+# Frameworks/Package.swift. A binary cannot be built or carried from a phone, so
+# this is where the engine is made.
+#
+# Run it from the Actions tab (Run workflow) or by changing this file or
+# Scripts/build-engine.sh. The job commits only what the build produced, so its
+# own commit does not start it again.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/build-engine.yml
+      - Scripts/build-engine.sh
+
+permissions:
+  contents: write
+
+concurrency:
+  group: engine-library
+  cancel-in-progress: false
+
+jobs:
+  engine:
+    name: Build ChiakiKit for iOS
+    runs-on: macos-15
+    timeout-minutes: 180
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Check the tools the build needs
+        run: |
+          command -v cmake || brew install cmake
+          command -v ninja || brew install ninja
+          cmake --version
+          xcodebuild -version
+
+      - name: Build the engine library
+        run: Scripts/build-engine.sh
+        env:
+          SLICES: ios sim
+          CONFIG: Release
+
+      - name: List what was built
+        run: |
+          ls -la Frameworks
+          find Frameworks/ChiakiKit.xcframework -maxdepth 2 | head -20
+
+      - name: Keep the built library in the repository
+        run: |
+          git config user.name "PlayStream engine build"
+          git config user.email "engine-build@users.noreply.github.com"
+          git add -f Frameworks/ChiakiKit.xcframework
+          if git diff --cached --quiet; then
+            echo "The library in the repository is already the one this build made."
+            exit 0
+          fi
+          git commit -m "Add the engine library built from chiaki-ng"
+          git push

@@ -3,6 +3,10 @@ xcuserdata/
 build/
 DerivedData/
 
-# The engine library: fetched and compiled by Scripts/build-engine.sh, never committed.
+# The engine library: chiaki-ng built for iOS by Scripts/build-engine.sh, or by
+# the GitHub Actions job in .github/workflows/build-engine.yml. It stays in
+# Frameworks/ because the app's target links it through Frameworks/Package.swift,
+# so the built ChiakiKit.xcframework is kept in the repository. Only what a
+# build leaves behind is ignored.
 Engine/build/
-Frameworks/
+Frameworks/.build/

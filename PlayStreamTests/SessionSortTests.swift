@@ -56,10 +56,15 @@ struct SessionSortOrderTests {
         let original = records
         let sorted = SessionSortOrder.longestFirst.sorted(original)
 
+        let sortedIDs: Set<UUID> = Set(sorted.map(\.id))
+        let originalIDs: Set<UUID> = Set(original.map(\.id))
+        let durations: [TimeInterval] = sorted.map(\.duration)
+        let expectedDurations: [TimeInterval] = [5_400, 2_400, 600]
+
         #expect(sorted.count == original.count)
-        #expect(Set(sorted.map { $0.id }) == Set(original.map { $0.id }))
+        #expect(sortedIDs == originalIDs)
         #expect(original.map { $0.title } == ["Older long", "Newer short", "Middle"])
-        #expect(sorted.map { $0.duration } == [90 * 60, 40 * 60, 10 * 60])
+        #expect(durations == expectedDurations)
     }
 
     @Test func anEmptyHistorySortsToNothing() {

@@ -25,6 +25,11 @@ enum ConsoleStatusWidget {
     /// How many sessions the sessions widget has room for.
     static let sessionsShown = 3
 
+    /// The third widget shows the weekly goal, so it has its own kind and its
+    /// own key in the same shared container.
+    static let goalKind = "com.organizationName.PlayStream.playstreamwidgetextension.goal"
+    static let goalKey = "playTimeGoal"
+
     /// A figure older than this is not shown, because the console may have gone
     /// since; the widget says "Not checked" instead of an old number.
     static let staleAfter: TimeInterval = 15 * 60
@@ -116,6 +121,91 @@ struct WidgetConsoleStatus: Codable, Equatable {
     }
 }
 
+/// The weekly goal as the widget reads it. A goal of no hours is no goal at all,
+/// so the widget says so rather than filling a bar against nothing, and a week
+/// with nothing played fills none of the bar.
+struct WidgetPlayTimeGoal: Codable, Equatable {
+    var targetHours: Double
+    var playedDuration: TimeInterval
+    /// The console the play was on, when one was picked.
+    var consoleName: String?
+    var updatedAt: Date
+
+    var hasGoal: Bool {
+        targetHours > 0
+    }
+
+    var targetLabel: String {
+        let whole = Int(targetHours.rounded())
+        return whole == 1 ? "1 h" : "\(whole) h"
+    }
+
+    /// The played time, never reading past the goal, or "No goal" when none was
+    /// ever set.
+    var playedLabel: String {
+        guard hasGoal else { return "No goal" }
+        return Self.durationLabel(min(playedDuration, targetHours * 3_600))
+    }
+
+    /// 0 while nothing has been played this week, so the bar starts empty
+    /// rather than looking finished.
+    var fraction: Double {
+        guard hasGoal, targetHours > 0 else { return 0 }
+        return min(max(playedDuration / (targetHours * 3_600), 0), 1)
+    }
+
+    /// "1 h 40 min left", "Goal reached this week", "20 min past the goal", or
+    /// what to do when no goal was set.
+    var summaryLine: String {
+        guard hasGoal else { return "Set one in Play time" }
+
+        let target = targetHours * 3_600
+        if playedDuration > target {
+            return "\(Self.durationLabel(playedDuration - target)) past the goal"
+        }
+
+        let remaining = target - playedDuration
+        return Int((remaining / 60).rounded()) == 0
+            ? "Goal reached this week"
+            : "\(Self.durationLabel(remaining)) left"
+    }
+
+    var footerLabel: String {
+        guard let consoleName else { return "This week" }
+        return "\(consoleName) · this week"
+    }
+
+    static func make(
+        records: [SessionRecord],
+        targetHours: Double,
+        consoleName: String?,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) -> WidgetPlayTimeGoal {
+        let week = PlayTimeSummary.make(
+            records: records,
+            period: .week,
+            now: now,
+            calendar: calendar
+        )
+        return WidgetPlayTimeGoal(
+            targetHours: targetHours,
+            playedDuration: week.totalDuration,
+            consoleName: consoleName,
+            updatedAt: now
+        )
+    }
+
+    static func durationLabel(_ duration: TimeInterval) -> String {
+        let minutes = Int((duration / 60).rounded())
+        if minutes == 0 { return "0 min" }
+        if minutes < 60 { return "\(minutes) min" }
+        let hours = minutes / 60
+        let rest = minutes % 60
+        return rest == 0 ? "\(hours) h" : "\(hours) h \(String(format: "%02d", rest)) min"
+    }
+}
+
 /// The app's side of the shared container: it writes what the last check found
 /// and what the history holds, and asks the widgets to redraw.
 final class ConsoleStatusWidgetStore {
@@ -175,5 +265,28 @@ final class ConsoleStatusWidgetStore {
         guard let defaults else { return }
         defaults.removeObject(forKey: ConsoleStatusWidget.sessionsKey)
         WidgetCenter.shared.reloadTimelines(ofKind: ConsoleStatusWidget.sessionsKind)
+    }
+
+    // MARK: - Weekly goal
+
+    func saveGoal(_ goal: WidgetPlayTimeGoal) {
+        guard let defaults, let data = try? encoder.encode(goal) else { return }
+        defaults.set(data, forKey: ConsoleStatusWidget.goalKey)
+        WidgetCenter.shared.reloadTimelines(ofKind: ConsoleStatusWidget.goalKind)
+    }
+
+    func loadGoal() -> WidgetPlayTimeGoal? {
+        guard let defaults,
+              let data = defaults.data(forKey: ConsoleStatusWidget.goalKey)
+        else {
+            return nil
+        }
+        return try? decoder.decode(WidgetPlayTimeGoal.self, from: data)
+    }
+
+    func clearGoal() {
+        guard let defaults else { return }
+        defaults.removeObject(forKey: ConsoleStatusWidget.goalKey)
+        WidgetCenter.shared.reloadTimelines(ofKind: ConsoleStatusWidget.goalKind)
     }
 }

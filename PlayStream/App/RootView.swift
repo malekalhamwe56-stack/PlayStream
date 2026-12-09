@@ -68,6 +68,7 @@ struct RootView: View {
         .environmentObject(services.streamQuality)
         .environmentObject(services.audioSettings)
         .environmentObject(services.appPreferences)
+        .environmentObject(services.connectionLog)
         .preferredColorScheme(appPreferences.preferences.appearance == .dark ? .dark : nil)
         .tint(Palette.accent)
         // A quick action waits until the dashboard is what the app shows and, if
@@ -86,6 +87,9 @@ struct RootView: View {
             // what the icon may offer, so it is worked out again from what is
             // saved now.
             QuickActions.register()
+            // The goal may have been changed in Play time while the app was open,
+            // so the goal widget is written again from what is saved now.
+            services.goalWidget.refresh()
         }
     }
 

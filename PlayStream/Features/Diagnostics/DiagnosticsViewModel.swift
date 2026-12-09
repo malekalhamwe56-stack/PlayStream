@@ -29,6 +29,7 @@ final class DiagnosticsViewModel: ObservableObject {
     private let probe: ConsoleProbing
     private let runner: DiagnosticsRunning
     private let inspector: NetworkInspector
+    private let connectionLog: ConnectionLogStore
     private var sampleTask: Task<Void, Never>?
 
     private static let sampleInterval: TimeInterval = 2
@@ -37,11 +38,13 @@ final class DiagnosticsViewModel: ObservableObject {
         console: ConsoleProfile?,
         probe: ConsoleProbing = AppServices.live.probe,
         discovery: ConsoleDiscovering = AppServices.live.discovery,
+        connectionLog: ConnectionLogStore = AppServices.live.connectionLog,
         inspector: NetworkInspector = NetworkInspector()
     ) {
         self.console = console
         self.probe = probe
         self.runner = DiagnosticsRunner(discovery: discovery, probe: probe)
+        self.connectionLog = connectionLog
         self.inspector = inspector
         route = console.map { inspector.route(to: $0.host) } ?? .unknown
         connection = inspector.connection()
@@ -132,5 +135,23 @@ final class DiagnosticsViewModel: ObservableObject {
 
         let result = await runner.run(console: console)
         checks = result.checks
+
+        // The full test is one check the log keeps, together with the first
+        // check that failed and what it said.
+        if let console {
+            let failed = result.checks.first { $0.status == .failed }
+            connectionLog.record(
+                ConnectionLogEntry.make(
+                    consoleName: console.name,
+                    route: route,
+                    result: ProbeResult(
+                        isReachable: failed == nil,
+                        latency: latest,
+                        failureReason: failed?.explanation
+                    ),
+                    firstFailedCheck: failed
+                )
+            )
+        }
     }
 }

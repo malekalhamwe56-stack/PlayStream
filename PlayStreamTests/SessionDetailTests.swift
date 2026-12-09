@@ -166,7 +166,7 @@ struct SessionRecordPersistenceTests {
 
 struct AverageRoundTripTests {
     @Test func nothingIsAveragedBeforeARoundTripIsMeasured() {
-        let recorder = StreamMetricsRecorder()
+        var recorder = StreamMetricsRecorder()
 
         #expect(recorder.averageRoundTrip == nil)
         #expect(recorder.snapshot(at: 10).averageRoundTrip == nil)

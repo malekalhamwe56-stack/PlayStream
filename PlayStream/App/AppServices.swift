@@ -33,8 +33,12 @@ struct AppServices {
     let controllers: ControllerManager
     let backup: BackupService
     let widgetStatus: ConsoleStatusWidgetStore
+    /// The checks this iPhone has run against its consoles.
+    let connectionLog: ConnectionLogStore
     /// Keeps the sessions widget in step with the history.
     let recentSessionsWidget: RecentSessionsWidgetSync
+    /// Keeps the weekly goal widget in step with this week and the goal.
+    let goalWidget: PlayTimeGoalWidgetSync
 
     static let live: AppServices = {
         // The engine this build was made with. With chiaki-ng linked, streaming and
@@ -51,6 +55,7 @@ struct AppServices {
         let appPreferences = AppPreferencesStore()
         let consoles = ConsoleStore()
         let sessions = SessionStore()
+        let playTimeGoal = PlayTimeGoalStore()
         let streamQuality = StreamQualityStore()
         let widgetStatus = ConsoleStatusWidgetStore()
 
@@ -58,7 +63,7 @@ struct AppServices {
             consoles: consoles,
             sessions: sessions,
             sessionNotes: SessionNoteStore(),
-            playTimeGoal: PlayTimeGoalStore(),
+            playTimeGoal: playTimeGoal,
             sessionSort: SessionSortStore(),
             preferences: PreferencesStore(),
             discovery: SSDPDiscoveryService(),
@@ -89,7 +94,13 @@ struct AppServices {
                 layouts: virtualLayouts
             ),
             widgetStatus: widgetStatus,
-            recentSessionsWidget: RecentSessionsWidgetSync(sessions: sessions)
+            connectionLog: ConnectionLogStore(),
+            recentSessionsWidget: RecentSessionsWidgetSync(sessions: sessions),
+            goalWidget: PlayTimeGoalWidgetSync(
+                sessions: sessions,
+                goal: playTimeGoal,
+                consoles: consoles
+            )
         )
     }()
 }

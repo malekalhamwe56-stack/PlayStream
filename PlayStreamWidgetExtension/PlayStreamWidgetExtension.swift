@@ -14,6 +14,9 @@ private enum Shared {
     static let statusKey = "consoleStatus"
     static let sessionsKind = "com.organizationName.PlayStream.playstreamwidgetextension.sessions"
     static let sessionsKey = "recentSessions"
+    /// The third widget shows the weekly goal, with its own kind and key.
+    static let goalKind = "com.organizationName.PlayStream.playstreamwidgetextension.goal"
+    static let goalKey = "playTimeGoal"
     static let staleAfter: TimeInterval = 15 * 60
 }
 
@@ -410,10 +413,203 @@ struct RecentSessionsWidget: Widget {
     }
 }
 
+// MARK: - Weekly goal
+
+/// The weekly goal as the widget reads it: this week's played time and the goal
+/// the player set, both written by the app. Nothing is invented here, so a goal
+/// that was never set says so and a week with nothing played fills no bar.
+struct SharedPlayTimeGoal: Codable, Equatable {
+    var targetHours: Double
+    var playedDuration: TimeInterval
+    var consoleName: String?
+    var updatedAt: Date
+
+    var hasGoal: Bool {
+        targetHours > 0
+    }
+
+    var targetLabel: String {
+        let whole = Int(targetHours.rounded())
+        return whole == 1 ? "1 h" : "\(whole) h"
+    }
+
+    /// The played time, never reading past the goal, or "No goal" when the player
+    /// never set one.
+    var playedLabel: String {
+        guard hasGoal else { return "No goal" }
+        return Self.durationLabel(min(playedDuration, targetHours * 3_600))
+    }
+
+    /// 0 while nothing has been played this week, so the bar starts empty rather
+    /// than looking finished.
+    var fraction: Double {
+        guard hasGoal, targetHours > 0 else { return 0 }
+        return min(max(playedDuration / (targetHours * 3_600), 0), 1)
+    }
+
+    var summaryLine: String {
+        guard hasGoal else { return "Set one in Play time" }
+
+        let target = targetHours * 3_600
+        if playedDuration > target {
+            return "\(Self.durationLabel(playedDuration - target)) past the goal"
+        }
+
+        let remaining = target - playedDuration
+        return Int((remaining / 60).rounded()) == 0
+            ? "Goal reached this week"
+            : "\(Self.durationLabel(remaining)) left"
+    }
+
+    var footerLabel: String {
+        guard let consoleName else { return "This week" }
+        return "\(consoleName) · this week"
+    }
+
+    static func durationLabel(_ duration: TimeInterval) -> String {
+        let minutes = Int((duration / 60).rounded())
+        if minutes == 0 { return "0 min" }
+        if minutes < 60 { return "\(minutes) min" }
+        let hours = minutes / 60
+        let rest = minutes % 60
+        return rest == 0 ? "\(hours) h" : "\(hours) h \(String(format: "%02d", rest)) min"
+    }
+}
+
+struct PlayTimeGoalEntry: TimelineEntry {
+    let date: Date
+    /// Nil until the app has written the week, so the widget says nothing about a
+    /// goal it was never told.
+    let goal: SharedPlayTimeGoal?
+    var isPlaceholder: Bool = false
+}
+
+struct PlayTimeGoalProvider: TimelineProvider {
+    private static let refreshInterval: TimeInterval = 15 * 60
+
+    func placeholder(in context: Context) -> PlayTimeGoalEntry {
+        PlayTimeGoalEntry(date: Date(), goal: nil, isPlaceholder: true)
+    }
+
+    func getSnapshot(
+        in context: Context,
+        completion: @escaping (PlayTimeGoalEntry) -> Void
+    ) {
+        completion(PlayTimeGoalEntry(date: Date(), goal: Self.loadGoal()))
+    }
+
+    func getTimeline(
+        in context: Context,
+        completion: @escaping (Timeline<PlayTimeGoalEntry>) -> Void
+    ) {
+        let now = Date()
+        let entry = PlayTimeGoalEntry(date: now, goal: Self.loadGoal())
+        // The widget is redrawn on its own timeline, from what the app wrote.
+        completion(
+            Timeline(
+                entries: [entry],
+                policy: .after(now.addingTimeInterval(Self.refreshInterval))
+            )
+        )
+    }
+
+    private static func loadGoal() -> SharedPlayTimeGoal? {
+        guard let defaults = UserDefaults(suiteName: Shared.appGroup),
+              let data = defaults.data(forKey: Shared.goalKey)
+        else {
+            return nil
+        }
+
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(SharedPlayTimeGoal.self, from: data)
+    }
+}
+
+struct PlayTimeGoalWidgetView: View {
+    var entry: PlayTimeGoalEntry
+
+    private var goal: SharedPlayTimeGoal? {
+        entry.isPlaceholder ? nil : entry.goal
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("WEEKLY GOAL")
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(1.4)
+                    .foregroundStyle(WidgetPalette.textSecondary)
+
+                Spacer(minLength: 4)
+
+                if let goal, goal.hasGoal {
+                    Text(goal.targetLabel)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(WidgetPalette.textSecondary)
+                        .lineLimit(1)
+                }
+            }
+
+            Text(goal?.playedLabel ?? "No goal")
+                .font(.system(size: 26, weight: .bold))
+                .tracking(-0.8)
+                .foregroundStyle(WidgetPalette.accent)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+
+            bar(fraction: goal?.fraction ?? 0)
+
+            Text(goal?.summaryLine ?? "Set one in Play time")
+                .font(.system(size: 11))
+                .foregroundStyle(WidgetPalette.textSecondary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 0)
+
+            Text(goal?.footerLabel ?? "This week")
+                .font(.system(size: 10))
+                .foregroundStyle(WidgetPalette.textTertiary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// The bar stays empty while nothing has been played this week.
+    private func bar(fraction: Double) -> some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Capsule(style: .continuous)
+                    .fill(WidgetPalette.card)
+                Capsule(style: .continuous)
+                    .fill(WidgetPalette.accent)
+                    .frame(width: proxy.size.width * min(max(fraction, 0), 1))
+            }
+        }
+        .frame(height: 6)
+        .accessibilityHidden(true)
+    }
+}
+
+struct PlayTimeGoalWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: Shared.goalKind, provider: PlayTimeGoalProvider()) { entry in
+            PlayTimeGoalWidgetView(entry: entry)
+                .containerBackground(WidgetPalette.background, for: .widget)
+        }
+        .configurationDisplayName("Weekly goal")
+        .description("How much of this week has filled your play-time goal.")
+        .supportedFamilies([.systemSmall])
+    }
+}
+
 @main
 struct PlayStreamWidgetBundle: WidgetBundle {
     var body: some Widget {
         ConsoleStatusWidget()
         RecentSessionsWidget()
+        PlayTimeGoalWidget()
     }
 }

@@ -12,6 +12,7 @@ struct SettingsSheet: View {
     @EnvironmentObject private var streamQuality: StreamQualityStore
     @EnvironmentObject private var audioSettings: AudioSettingsStore
     @EnvironmentObject private var appPreferences: AppPreferencesStore
+    @EnvironmentObject private var connectionLog: ConnectionLogStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var showingRemoveAll = false
@@ -82,6 +83,29 @@ struct SettingsSheet: View {
                 Text("Open iOS Settings")
             }
             .buttonStyle(SecondaryActionButtonStyle())
+
+            DividerLine()
+
+            NavigationLink {
+                ConnectionLogView()
+            } label: {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Connection log")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Palette.textPrimary)
+                        Text(connectionLog.countLabel)
+                            .font(.system(size: 13))
+                            .foregroundStyle(Palette.textSecondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Palette.textTertiary)
+                }
+            }
+            .buttonStyle(.plain)
         }
     }
 
