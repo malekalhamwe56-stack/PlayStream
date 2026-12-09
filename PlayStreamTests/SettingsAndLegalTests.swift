@@ -166,7 +166,7 @@ struct LegalTextTests {
     @Test func thePrivacyPolicyNamesWhatIsKept() {
         #expect(PrivacyPolicy.storedOnDevice.isEmpty == false)
         #expect(PrivacyPolicy.storedOnDevice.contains { $0.contains("Keychain") })
-        #expect(PrivacyPolicy.notStored.contains { $0.contains("Sony account") })
+        #expect(PrivacyPolicy.notStored.contains { $0.contains("Sony password") })
     }
 
     @Test func thePrivacyPolicySaysNothingIsSentToTheDeveloper() {
