@@ -18,6 +18,8 @@ struct ConnectedController: Identifiable, Equatable {
     var supportsHaptics: Bool
     var supportsAdaptiveTriggers: Bool
     var supportsTouchpad: Bool
+    /// The input profile the pad reports, in iOS's own words.
+    var profileLabel: String = "Gamepad"
 }
 
 /// Watches GameController for pads, maps what they report, and drives their
@@ -31,6 +33,10 @@ final class ControllerManager: ObservableObject {
     @Published private(set) var connected: [ConnectedController] = []
     @Published private(set) var lastDisconnectedName: String?
     @Published private(set) var lastEventDescription: String?
+    /// What each pad reports right now, keyed by its identifier. It is what the
+    /// Controller test screen draws, and it is filled by the same handler that
+    /// feeds the transport.
+    @Published private(set) var liveStates: [String: PadState] = [:]
 
     private let settingsStore: ControllerSettingsStore
     private let transport: InputTransport
@@ -119,6 +125,11 @@ final class ControllerManager: ObservableObject {
             }
             return Self.describe(controller)
         }
+
+        // A pad that is gone reports nothing, so its readings go with it.
+        let identifiers = Set(connected.map { $0.id })
+        liveStates = liveStates.filter { identifiers.contains($0.key) }
+
         if connected.isEmpty {
             handlers.removeAll()
         }
@@ -130,12 +141,50 @@ final class ControllerManager: ObservableObject {
         let identifier = Self.identifier(for: controller)
         let handler = PadHandler(controller: controller) { [weak self] state in
             guard let self else { return }
+            self.liveStates[identifier] = state
             let input = self.mapper.makeInput(from: state)
             self.lastEventDescription = Self.describe(input)
             try? self.transport.send(input)
         }
         handler.begin()
         return handler
+    }
+
+    /// What one pad reports at this moment, for the test screen.
+    func liveState(for controllerID: String) -> PadState {
+        liveStates[controllerID] ?? PadState()
+    }
+
+    // MARK: - Testing a pad
+
+    /// Plays a short rumble through the same handler and the same haptics path the
+    /// console's own feedback takes.
+    func testRumble(on controllerID: String) {
+        handlers[controllerID]?.playHaptics(
+            HapticFeedback(lowFrequency: 0.8, highFrequency: 0.6, duration: 0.45, triggerResistance: nil)
+        )
+    }
+
+    /// Sets the pad's light to a colour for a moment, then puts it back to the
+    /// neutral blue. A pad that reports no light is left alone.
+    func testLightbar(on controllerID: String) {
+        guard let handler = handlers[controllerID] else { return }
+        handler.setLightColor(red: 34, green: 211, blue: 238)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak handler] in
+            handler?.setLightColor(red: 0, green: 40, blue: 255)
+        }
+    }
+
+    /// Squeezes both triggers for a moment through the same path a stream's trigger
+    /// feedback takes. Only a pad that reports adaptive triggers is offered this.
+    func testAdaptiveTriggers(on controllerID: String) {
+        guard let handler = handlers[controllerID] else { return }
+        handler.playHaptics(
+            HapticFeedback(lowFrequency: 0, highFrequency: 0, duration: 0.45, triggerResistance: 0.9)
+        )
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak handler] in
+            handler?.releaseTriggerResistance()
+        }
     }
 
     // MARK: - Virtual pad
@@ -177,8 +226,16 @@ final class ControllerManager: ObservableObject {
             // Adaptive trigger resistance is a DualSense feature; a pad that does
             // not report it is never offered the setting.
             supportsAdaptiveTriggers: isDualSense,
-            supportsTouchpad: isDualSense || isDualShock
+            supportsTouchpad: isDualSense || isDualShock,
+            profileLabel: profileLabel(for: controller)
         )
+    }
+
+    /// What iOS calls the pad's input profile, which is what the test screen shows.
+    private static func profileLabel(for controller: GCController) -> String {
+        if controller.extendedGamepad != nil { return "Extended gamepad" }
+        if controller.microGamepad != nil { return "Micro gamepad" }
+        return "Gamepad"
     }
 
     private static func identifier(for controller: GCController) -> String {

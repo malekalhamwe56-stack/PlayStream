@@ -23,6 +23,7 @@ struct ControllerSettingsView: View {
                         sticksSection
                         remapSection
                     }
+                    testSection
                     inputNote
                     resetButton
                 }
@@ -268,6 +269,52 @@ struct ControllerSettingsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardSurface(padding: 18, cornerRadius: 24)
+    }
+
+    /// The way to prove a pad works before a stream is opened.
+    private var testSection: some View {
+        NavigationLink {
+            ControllerTestView()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "gauge.with.dots.needle.bottom.50percent")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Palette.accent)
+                    .frame(width: 24)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Controller test")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Palette.textPrimary)
+
+                    Text(
+                        controllers.connected.isEmpty
+                            ? "No controller connected"
+                            : "Every button, stick and trigger as you press them"
+                    )
+                    .font(.system(size: 13))
+                    .foregroundStyle(Palette.textSecondary)
+                    .lineLimit(1)
+                }
+
+                Spacer(minLength: 8)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Palette.textTertiary)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(Palette.card)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(Palette.border, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     private var inputNote: some View {

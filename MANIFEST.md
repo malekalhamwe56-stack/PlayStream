@@ -135,6 +135,7 @@ Total: 108 Swift files, 1 Xcode project, 2 plists, 1 licence, 3 documents.
 | `ControllerManager.swift` | Watches GameController, drives haptics |
 | `PadHandler.swift` | Reads one physical pad |
 | `ControllerSettings.swift` | Dead zone, sensitivity, inversion, mapping |
+| `ControllerTestModel.swift` | What the Controller test screen says and draws |
 | `VirtualControllerLayout.swift` | Where each on-screen control sits, per console |
 | `VirtualControllerInput.swift` | Multi-touch, hit testing, stick tracking |
 | `VirtualControllerViewModel.swift` | The pad's state and the editor's changes |

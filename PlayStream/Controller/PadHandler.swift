@@ -211,6 +211,26 @@ final class PadHandler {
         )
     }
 
+    /// Puts both triggers back to their normal travel.
+    func releaseTriggerResistance() {
+        guard let dualSense = controller?.physicalInputProfile as? GCDualSenseGamepad else {
+            return
+        }
+        dualSense.leftTrigger.setModeOff()
+        dualSense.rightTrigger.setModeOff()
+    }
+
+    /// Sets the pad's light. A pad that reports no light, such as an MFi pad, is
+    /// left alone rather than being told it has one.
+    func setLightColor(red: UInt8, green: UInt8, blue: UInt8) {
+        guard let light = controller?.light else { return }
+        light.color = GCColor(
+            red: Float(red) / 255,
+            green: Float(green) / 255,
+            blue: Float(blue) / 255
+        )
+    }
+
     private func hapticEvents(for feedback: HapticFeedback) -> [CHHapticEvent] {
         let duration = max(feedback.duration, 0.05)
         var events: [CHHapticEvent] = []
