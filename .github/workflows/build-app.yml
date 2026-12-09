@@ -1,0 +1,53 @@
+name: Build the app
+
+# Builds the app for the simulator on a Mac, with the engine library that is kept
+# in Frameworks/ and linked through Frameworks/Package.swift. This is how a build
+# made on a phone — where no Xcode and no Mac are available — is checked: the
+# compiler says whether the app and the engine fit together.
+#
+# Run it from the Actions tab (Run workflow), or by changing this file.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/build-app.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-build
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Build PlayStream for the simulator
+    runs-on: macos-15
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v5
+
+      - name: Show the engine library the build links
+        run: |
+          ls Frameworks/ChiakiKit.xcframework
+          cat Frameworks/ChiakiKit.xcframework/ios-arm64-simulator/Headers/module.modulemap
+
+      - name: Build for the simulator
+        run: |
+          xcodebuild build \
+            -project PlayStream.xcodeproj \
+            -scheme PlayStream \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            ARCHS=arm64
+
+      - name: Say what the build made
+        run: |
+          ls build/DerivedData/Build/Products/Debug-iphonesimulator
