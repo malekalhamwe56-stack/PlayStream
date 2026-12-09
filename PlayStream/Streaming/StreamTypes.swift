@@ -69,10 +69,50 @@ struct StreamStatistics: Equatable {
     var roundTripTime: TimeInterval
 }
 
+/// What chiaki-ng measures itself, kept as the engine's own running totals since
+/// the stream connected. Nothing here is worked out by the player.
+struct StreamEngineDetail: Equatable {
+    /// Video packets that arrived after the engine had given up waiting for them.
+    var packetsLate: Int = 0
+    /// Video packets the engine gave up on: lost, or later than it would wait.
+    var packetsSkipped: Int = 0
+    /// Frames the error correction could not rebuild.
+    var fecFailures: Int = 0
+    /// Frames decoded against an older picture because the one they needed was lost.
+    var framesPatched: Int = 0
+    /// The current wait for a missing video packet.
+    var reorderWait: TimeInterval = 0
+    /// The Takion protocol version the stream is using. Zero before it is up.
+    var takionVersion: Int = 0
+
+    static let none = StreamEngineDetail()
+
+    /// Whether the engine has measured anything: a stream that connected reports a
+    /// protocol version, and nothing before that does.
+    var hasMeasurements: Bool {
+        takionVersion > 0
+    }
+
+    var lateLabel: String { "\(packetsLate)" }
+    var skippedLabel: String { "\(packetsSkipped)" }
+    var fecLabel: String { "\(fecFailures)" }
+    var patchedLabel: String { "\(framesPatched)" }
+
+    var reorderWaitLabel: String {
+        String(format: "%.0f ms", reorderWait * 1000)
+    }
+
+    var takionLabel: String {
+        hasMeasurements ? "v\(takionVersion)" : "—"
+    }
+}
+
 enum StreamSample {
     case video(VideoAccessUnit)
     case audio(AudioAccessUnit)
     case statistics(StreamStatistics)
+    /// The engine's own counters, which it reports on its own schedule.
+    case engineDetail(StreamEngineDetail)
     /// Rumble and trigger feedback the console sent for the pad.
     case haptics(HapticFeedback)
     /// The transport lost the console and is trying to resume it. The count is

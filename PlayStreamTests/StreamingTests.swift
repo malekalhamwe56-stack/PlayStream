@@ -212,3 +212,44 @@ struct StreamingCapabilityTests {
         }
     }
 }
+
+
+struct StreamEngineDetailTests {
+    @Test func nothingIsMeasuredBeforeTheStreamConnects() {
+        let detail = StreamEngineDetail.none
+
+        #expect(detail.hasMeasurements == false)
+        #expect(detail.takionLabel == "—")
+    }
+
+    @Test func aConnectedStreamReportsTheEnginesOwnTotals() {
+        let detail = StreamEngineDetail(
+            packetsLate: 12,
+            packetsSkipped: 4,
+            fecFailures: 2,
+            framesPatched: 7,
+            reorderWait: 0.018,
+            takionVersion: 12
+        )
+
+        #expect(detail.hasMeasurements)
+        #expect(detail.lateLabel == "12")
+        #expect(detail.skippedLabel == "4")
+        #expect(detail.fecLabel == "2")
+        #expect(detail.patchedLabel == "7")
+        #expect(detail.reorderWaitLabel == "18 ms")
+        #expect(detail.takionLabel == "v12")
+    }
+
+    @Test func theOverlayStepsThroughBothPagesAndAway() {
+        #expect(PerformanceOverlayPage.hidden.next == .player)
+        #expect(PerformanceOverlayPage.player.next == .engine)
+        #expect(PerformanceOverlayPage.engine.next == .hidden)
+
+        #expect(PerformanceOverlayPage.hidden.isVisible == false)
+        #expect(PerformanceOverlayPage.player.isVisible)
+        #expect(PerformanceOverlayPage.engine.isVisible)
+        #expect(PerformanceOverlayPage.player.title == "Player")
+        #expect(PerformanceOverlayPage.engine.title == "chiaki-ng")
+    }
+}

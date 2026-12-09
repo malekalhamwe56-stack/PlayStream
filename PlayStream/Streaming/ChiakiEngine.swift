@@ -462,9 +462,31 @@ final class ChiakiSession {
             self.continuation?.yield(
                 .statistics(StreamStatistics(jitter: 0, roundTripTime: roundTrip))
             )
+
+            // chiaki-ng's own counters, reported only once the stream connection is
+            // up: before that it has measured nothing and says so.
+            let detail = Self.detail(of: handle)
+            if detail.hasMeasurements {
+                self.continuation?.yield(.engineDetail(detail))
+            }
         }
         timer.resume()
         statisticsTimer = timer
+    }
+
+    /// What chiaki-ng measures itself, read from its running totals.
+    private static func detail(of handle: OpaquePointer) -> StreamEngineDetail {
+        var stats = CKNetStats()
+        ck_session_net_stats(handle, &stats)
+
+        return StreamEngineDetail(
+            packetsLate: Int(stats.packets_late),
+            packetsSkipped: Int(stats.packets_skipped),
+            fecFailures: Int(stats.fec_failures),
+            framesPatched: Int(stats.frames_patched),
+            reorderWait: stats.reorder_wait_ms / 1_000,
+            takionVersion: Int(ck_session_takion_version(handle))
+        )
     }
 }
 

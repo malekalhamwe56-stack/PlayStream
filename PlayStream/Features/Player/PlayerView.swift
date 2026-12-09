@@ -461,23 +461,112 @@ struct PlayerView: View {
 
             GlassCircleButton(
                 systemImage: "speedometer",
-                accessibilityLabel: model.isShowingPerformanceOverlay
+                accessibilityLabel: model.performanceOverlay == .engine
                     ? "Hide performance overlay"
                     : "Show performance overlay"
             ) {
-                model.isShowingPerformanceOverlay.toggle()
+                model.cyclePerformanceOverlay()
             }
         }
     }
 
+    /// The overlay's two pages: the figures the player measured, and the ones the
+    /// engine measures itself. The same button steps between them.
+    @ViewBuilder
     private var performanceOverlay: some View {
+        switch model.performanceOverlay {
+        case .hidden:
+            EmptyView()
+        case .player:
+            overlayCard(
+                title: PerformanceOverlayPage.player.title,
+                page: 0,
+                rows: [
+                    OverlayMetric(label: "fps", value: model.metrics.fpsLabel),
+                    OverlayMetric(label: "decode", value: model.metrics.decodeLabel),
+                    OverlayMetric(label: "bitrate", value: model.metrics.bitrateLabel),
+                    OverlayMetric(label: "dropped", value: model.metrics.droppedLabel),
+                    OverlayMetric(label: "jitter", value: model.metrics.jitterLabel),
+                    OverlayMetric(label: "rtt", value: model.metrics.roundTripLabel)
+                ],
+                note: nil
+            )
+        case .engine:
+            overlayCard(
+                title: PerformanceOverlayPage.engine.title,
+                page: 1,
+                rows: engineRows,
+                note: engineNote
+            )
+        }
+    }
+
+    /// chiaki-ng's own running totals, and a dash for each before it has any.
+    private var engineRows: [OverlayMetric] {
+        guard let detail = model.engineDetail, detail.hasMeasurements else {
+            return [
+                OverlayMetric(label: "late", value: "—"),
+                OverlayMetric(label: "skipped", value: "—"),
+                OverlayMetric(label: "fec", value: "—"),
+                OverlayMetric(label: "patched", value: "—"),
+                OverlayMetric(label: "wait", value: "—"),
+                OverlayMetric(label: "takion", value: "—")
+            ]
+        }
+
+        return [
+            OverlayMetric(label: "late", value: detail.lateLabel),
+            OverlayMetric(label: "skipped", value: detail.skippedLabel),
+            OverlayMetric(label: "fec", value: detail.fecLabel),
+            OverlayMetric(label: "patched", value: detail.patchedLabel),
+            OverlayMetric(label: "wait", value: detail.reorderWaitLabel),
+            OverlayMetric(label: "takion", value: detail.takionLabel)
+        ]
+    }
+
+    /// Nothing is shown as measured before the engine reports, so the page says so.
+    private var engineNote: String? {
+        guard let detail = model.engineDetail, detail.hasMeasurements else {
+            return "Nothing has been measured yet: this page fills once the stream connects."
+        }
+        return nil
+    }
+
+    private func overlayCard(
+        title: String,
+        page: Int,
+        rows: [OverlayMetric],
+        note: String?
+    ) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            metricRow("fps", model.metrics.fpsLabel)
-            metricRow("decode", model.metrics.decodeLabel)
-            metricRow("bitrate", model.metrics.bitrateLabel)
-            metricRow("dropped", model.metrics.droppedLabel)
-            metricRow("jitter", model.metrics.jitterLabel)
-            metricRow("rtt", model.metrics.roundTripLabel)
+            HStack(spacing: 6) {
+                Text(title.uppercased())
+                    .font(.system(size: 9, weight: .semibold))
+                    .tracking(1.1)
+                    .foregroundStyle(Palette.textTertiary)
+
+                Spacer(minLength: 8)
+
+                ForEach(0..<2, id: \.self) { index in
+                    Circle()
+                        .fill(index == page ? Palette.accent : Palette.textTertiary.opacity(0.45))
+                        .frame(width: 4, height: 4)
+                }
+            }
+            .padding(.bottom, 3)
+
+            ForEach(rows) { row in
+                metricRow(row.label, row.value)
+            }
+
+            if let note {
+                Text(note)
+                    .font(.system(size: 9))
+                    .foregroundStyle(Palette.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(width: 118, alignment: .leading)
+                    .padding(.top, 4)
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
@@ -518,4 +607,13 @@ struct PlayerView: View {
 
 #Preview {
     PlayerView(console: ConsoleProfile(name: "Living room", model: .playStation5, host: "192.168.1.42"))
+}
+
+/// One figure on the performance overlay: the name the engine or the player gives
+/// it, and what it measured.
+private struct OverlayMetric: Identifiable {
+    let label: String
+    let value: String
+
+    var id: String { label }
 }

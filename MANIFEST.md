@@ -108,7 +108,7 @@ Total: 108 Swift files, 1 Xcode project, 2 plists, 1 licence, 3 documents.
 
 | File | What it does |
 | --- | --- |
-| `StreamTypes.swift` | Samples, phases, capability, the engine seam |
+| `StreamTypes.swift` | Samples, phases, capability, the engine's own counters, the engine seam |
 | `StreamingEngine.swift` | The decode loop, A/V routing, reconnect, session records |
 | `ChiakiEngine.swift` | chiaki-ng through its C bridge — compiled only when the library is in the build |
 | `InputTransport.swift` | Where controller input goes |

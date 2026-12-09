@@ -32,6 +32,9 @@ final class StreamingEngine {
     /// NSLock is unavailable from async contexts in Swift 6.
     private let stateLock = DispatchQueue(label: "app.playstream.streaming.state")
     private var recorder = StreamMetricsRecorder()
+    /// What the engine measures itself, as its own running totals. Nil until it
+    /// reports one, so nothing is shown before a stream connects.
+    private var engineDetail: StreamEngineDetail?
     private var isPaused = false
     private var hasShownAFrame = false
     private var phase: PlayerPhase = .connecting
@@ -111,6 +114,9 @@ final class StreamingEngine {
             consoleName = console.name
             startedAt = Date()
             isStopping = false
+            // A new stream has measured nothing yet, so the engine's own counters
+            // start empty rather than carrying the last stream's.
+            engineDetail = nil
         }
 
         report(.connecting)
@@ -312,6 +318,7 @@ final class StreamingEngine {
             currentCodecLabel = nil
             currentRoute = .unknown
             reconnectAttempts = 0
+            engineDetail = nil
         }
 
         // A session is recorded only when a frame was actually on screen. Its
@@ -340,6 +347,15 @@ final class StreamingEngine {
     var metrics: StreamMetrics {
         stateLock.sync {
             recorder.snapshot(at: Date().timeIntervalSinceReferenceDate)
+        }
+    }
+
+    /// What the engine measures itself, or nil until it has reported anything.
+    /// A stream that never connected leaves this nil, so the page that shows it
+    /// can say nothing was measured rather than showing zeros.
+    var streamDetail: StreamEngineDetail? {
+        stateLock.sync {
+            engineDetail
         }
     }
 
@@ -402,6 +418,13 @@ final class StreamingEngine {
                     jitter: statistics.jitter,
                     roundTripTime: statistics.roundTripTime
                 )
+            }
+
+        case .engineDetail(let detail):
+            // The engine's own counters are kept as they arrive; the player reads
+            // them with the same poll it reads its own figures with.
+            stateLock.sync {
+                engineDetail = detail
             }
 
         case .haptics(let feedback):

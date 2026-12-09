@@ -7,6 +7,35 @@ import Combine
 import Foundation
 import SwiftUI
 
+/// Which page the performance overlay is on. The one button beside it steps
+/// through them: the player's own figures, then what the engine measures itself,
+/// then away.
+enum PerformanceOverlayPage: Equatable {
+    case hidden
+    case player
+    case engine
+
+    var isVisible: Bool {
+        self != .hidden
+    }
+
+    var next: PerformanceOverlayPage {
+        switch self {
+        case .hidden: return .player
+        case .player: return .engine
+        case .engine: return .hidden
+        }
+    }
+
+    /// The page's name, shown above its figures so the two are never confused.
+    var title: String {
+        switch self {
+        case .hidden, .player: return "Player"
+        case .engine: return "chiaki-ng"
+        }
+    }
+}
+
 final class PlayerViewModel: ObservableObject, StreamingEngineDelegate {
     let console: ConsoleProfile
     let engine: StreamingEngine
@@ -15,8 +44,10 @@ final class PlayerViewModel: ObservableObject, StreamingEngineDelegate {
 
     @Published private(set) var phase: PlayerPhase = .connecting
     @Published private(set) var metrics: StreamMetrics = .empty
+    /// What the engine measures itself, or nil until it reports one.
+    @Published private(set) var engineDetail: StreamEngineDetail?
     @Published private(set) var isOverlayVisible = true
-    @Published var isShowingPerformanceOverlay = false
+    @Published private(set) var performanceOverlay: PerformanceOverlayPage = .hidden
     @Published var isMuted = false
     /// Shown as a banner for a moment when a pad connects or drops.
     @Published private(set) var controllerBanner: String?
@@ -85,6 +116,17 @@ final class PlayerViewModel: ObservableObject, StreamingEngineDelegate {
         isControllerConnected = !controllers.connected.isEmpty
         // Touch play is on unless a pad is already connected.
         isVirtualControllerEnabled = controllers.connected.isEmpty
+    }
+
+    var isShowingPerformanceOverlay: Bool {
+        performanceOverlay.isVisible
+    }
+
+    /// Steps the performance overlay to its next page, from the same button that
+    /// opens it: the player's figures, then the engine's own, then off.
+    func cyclePerformanceOverlay() {
+        performanceOverlay = performanceOverlay.next
+        revealOverlay()
     }
 
     var routeLabel: String {
@@ -341,6 +383,7 @@ final class PlayerViewModel: ObservableObject, StreamingEngineDelegate {
                 try? await Task.sleep(nanoseconds: 500_000_000)
                 guard let self else { return }
                 self.metrics = self.engine.metrics
+                self.engineDetail = self.engine.streamDetail
             }
         }
     }
