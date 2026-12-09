@@ -20,6 +20,9 @@ struct ConsoleDetailView: View {
     @State private var showingForgetPairing = false
     @State private var draftName = ""
     @State private var probeState: ProbeState = .idle
+    /// The family, system software and nickname the console reports about itself,
+    /// from the same status reply the check asks for.
+    @State private var reported: ConsoleReportedDetails = .unknown
 
     private let inspector = NetworkInspector()
 
@@ -94,6 +97,7 @@ struct ConsoleDetailView: View {
             VStack(alignment: .leading, spacing: 18) {
                 header(for: profile)
                 detailsCard(for: profile)
+                reportedCard
                 routeCard(for: profile)
                 connectionCard(for: profile)
                 wakeCard(for: profile)
@@ -161,6 +165,45 @@ struct ConsoleDetailView: View {
                 valueTint: pairingState.isPaired ? Palette.accent : Palette.textSecondary
             )
         }
+        .cardSurface(padding: 18, cornerRadius: 24)
+    }
+
+    /// What the console says about itself, read from its own status reply. The
+    /// figures are current only when the console answered; otherwise the last ones
+    /// it reported are kept, with the time, so they read as the past.
+    private var reportedCard: some View {
+        let details = reported
+
+        return VStack(alignment: .leading, spacing: 14) {
+            Text("THE CONSOLE REPORTS")
+                .font(Typography.micro)
+                .tracking(1.5)
+                .foregroundStyle(Palette.textSecondary)
+
+            InfoRow(
+                label: "Family",
+                value: details.familyLabel,
+                valueTint: details.isCurrent ? Palette.accent : Palette.textSecondary
+            )
+            DividerLine()
+            InfoRow(
+                label: "System software",
+                value: details.systemVersionLabel,
+                valueTint: details.isCurrent ? Palette.accent : Palette.textSecondary
+            )
+            DividerLine()
+            InfoRow(
+                label: "Its own name",
+                value: details.nicknameLabel,
+                valueTint: details.isCurrent ? Palette.accent : Palette.textSecondary
+            )
+
+            Text(details.caption)
+                .font(.system(size: 12))
+                .foregroundStyle(Palette.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .cardSurface(padding: 18, cornerRadius: 24)
     }
 
@@ -472,6 +515,13 @@ struct ConsoleDetailView: View {
         } else {
             probeState = .unreachable(result.failureReason ?? "The console did not answer.")
         }
+
+        // What the console reports about itself comes from the console, so it is
+        // only asked when it answered; a silent console keeps what it last said.
+        let status = result.isReachable
+            ? await AppServices.live.statusReader.status(for: profile, timeout: 4)
+            : nil
+        reported = reported.updated(with: status, answered: result.isReachable)
 
         // The check is kept in the log, with the route it went by.
         AppServices.live.connectionLog.record(

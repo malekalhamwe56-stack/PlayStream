@@ -772,11 +772,19 @@ private final class StatusWaiter {
     /// Called from chiaki's own thread with the console's status.
     func receive(_ status: CKHostStatus) {
         // A console that is not answering reports UNKNOWN, which is not a reply
-        // about what it has open.
+        // about what it has open or what it runs.
         guard status.state != CK_HOST_STATE_UNKNOWN else { return }
 
-        let title = Self.runningAppName(status)
-        finish(ConsoleRunningStatus(consoleID: consoleID, title: title))
+        var copy = status
+        finish(
+            ConsoleRunningStatus(
+                consoleID: consoleID,
+                title: Self.field(&copy.running_app_name, capacity: 128),
+                isPS5: status.ps5,
+                systemVersion: Self.field(&copy.system_version, capacity: 32),
+                nickname: Self.field(&copy.host_name, capacity: 64)
+            )
+        )
     }
 
     private func finish(_ status: ConsoleRunningStatus?) {
@@ -802,20 +810,18 @@ private final class StatusWaiter {
         }
     }
 
-    /// The console's running-app field as text, and nil when it named nothing.
-    /// The field arrives as a C array of 128 bytes, so it is read through its
-    /// address and cut at the first zero byte.
-    private static func runningAppName(_ status: CKHostStatus) -> String? {
-        var status = status
-        let value = withUnsafePointer(to: &status.running_app_name) { pointer in
-            pointer.withMemoryRebound(to: UInt8.self, capacity: 128) { bytes in
-                let field = UnsafeBufferPointer(start: bytes, count: 128)
-                return String(decoding: field.prefix { $0 != 0 }, as: UTF8.self)
+    /// One of the console's C string fields as text, and nil when it is empty.
+    /// A field arrives as a C array, which Swift gives as a tuple, so it is read
+    /// through its address and cut at the first zero byte.
+    private static func field<T>(_ tuple: inout T, capacity: Int) -> String? {
+        withUnsafePointer(to: &tuple) { pointer in
+            pointer.withMemoryRebound(to: UInt8.self, capacity: capacity) { bytes in
+                let buffer = UnsafeBufferPointer(start: bytes, count: capacity)
+                let value = String(decoding: buffer.prefix { $0 != 0 }, as: UTF8.self)
+                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                return trimmed.isEmpty ? nil : trimmed
             }
         }
-
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }
 

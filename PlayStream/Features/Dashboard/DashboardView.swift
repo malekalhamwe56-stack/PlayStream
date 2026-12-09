@@ -363,6 +363,15 @@ struct DashboardView: View {
                     .foregroundStyle(Palette.textTertiary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
+
+                if let details = reportedDetailsLine {
+                    Text(details)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Palette.textTertiary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .padding(.top, 1)
+                }
             }
 
             Spacer(minLength: 0)
@@ -378,6 +387,18 @@ struct DashboardView: View {
                 .strokeBorder(Palette.border, lineWidth: 1)
         )
         .accessibilityElement(children: .combine)
+    }
+
+    /// The console's own family, system software and nickname, when it reported
+    /// them. A console that stopped answering keeps what it last reported, and the
+    /// line says so.
+    private var reportedDetailsLine: String? {
+        let details = model.reportedDetails
+        guard details.facts != nil else { return nil }
+        if details.isCurrent {
+            return details.summaryLine
+        }
+        return "\(details.summaryLine) · last seen"
     }
 
     /// Wakes a console in standby with the registration it already holds. A

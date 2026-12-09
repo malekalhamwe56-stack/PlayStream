@@ -5,19 +5,35 @@
 
 import Foundation
 
-/// What a console said it has open, read from its own status reply. It exists
-/// only when the console answered, so a title here is never a guess.
+/// What a console said about itself, read from its own status reply. It exists
+/// only when the console answered, so nothing here is a guess.
 struct ConsoleRunningStatus: Equatable {
     var consoleID: UUID
     /// The game the console reports, or nil when it reports that nothing is
     /// running.
     var title: String?
     var receivedAt: Date
+    /// The family the console reports itself as, when it says.
+    var isPS5: Bool?
+    /// The system software version it reports.
+    var systemVersion: String?
+    /// The name the console gives itself, which is not the name saved here.
+    var nickname: String?
 
-    init(consoleID: UUID, title: String?, receivedAt: Date = Date()) {
+    init(
+        consoleID: UUID,
+        title: String?,
+        receivedAt: Date = Date(),
+        isPS5: Bool? = nil,
+        systemVersion: String? = nil,
+        nickname: String? = nil
+    ) {
         self.consoleID = consoleID
         self.title = title
         self.receivedAt = receivedAt
+        self.isPS5 = isPS5
+        self.systemVersion = systemVersion
+        self.nickname = nickname
     }
 }
 

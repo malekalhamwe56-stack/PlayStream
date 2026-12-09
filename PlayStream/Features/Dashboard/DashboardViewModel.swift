@@ -73,6 +73,10 @@ final class DashboardViewModel: ObservableObject {
     @Published private(set) var runningTitle: ConsoleRunningTitle = .unknown
     private var runningTitleConsoleID: UUID?
 
+    /// The family, system software and nickname the selected console reports about
+    /// itself, from the same reply. Another console's figures are never kept.
+    @Published private(set) var reportedDetails: ConsoleReportedDetails = .unknown
+
     init(
         consoles: ConsoleStore = AppServices.live.consoles,
         sessions: SessionStore = AppServices.live.sessions,
@@ -269,14 +273,16 @@ final class DashboardViewModel: ObservableObject {
         guard let console = activeConsole else {
             status = .unknown
             runningTitle = .unknown
+            reportedDetails = .unknown
             runningTitleConsoleID = nil
             return
         }
 
         // A title belongs to the console that reported it, so switching consoles
-        // starts from nothing rather than from another console's game.
+        // starts from nothing rather than from another console's game or details.
         if runningTitleConsoleID != console.id {
             runningTitle = .unknown
+            reportedDetails = .unknown
             runningTitleConsoleID = console.id
         }
 
@@ -310,6 +316,7 @@ final class DashboardViewModel: ObservableObject {
             : nil
         guard activeConsole?.id == console.id else { return }
         runningTitle = runningTitle.updated(with: running, answered: result.isReachable)
+        reportedDetails = reportedDetails.updated(with: running, answered: result.isReachable)
         runningTitleConsoleID = console.id
 
         // Every check this iPhone runs is kept, with what it measured.
