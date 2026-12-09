@@ -1,0 +1,4 @@
+module ChiakiKit {
+    header "ck_bridge.h"
+    export *
+}
