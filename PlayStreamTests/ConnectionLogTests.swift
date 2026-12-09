@@ -214,3 +214,86 @@ struct ConnectionLogStoreTests {
         #expect(log.entries.first?.consoleName == "Living room")
     }
 }
+
+struct ConnectionLogTextTests {
+    private let now = Date()
+
+    private func makeEntry(
+        name: String,
+        result: ProbeResult = .reachable(latency: 0.014),
+        firstFailedCheck: DiagnosticsCheck? = nil
+    ) -> ConnectionLogEntry {
+        ConnectionLogEntry.make(
+            consoleName: name,
+            route: .localNetwork,
+            result: result,
+            firstFailedCheck: firstFailedCheck,
+            now: now
+        )
+    }
+
+    @Test func anEmptyLogSaysSoInsteadOfListingNothing() {
+        let text = ConnectionLogText.make(entries: [])
+
+        #expect(text == "No connection check has been kept on this iPhone.")
+    }
+
+    @Test func eachCheckCarriesItsConsoleRouteRoundTripAndVerdict() {
+        let text = ConnectionLogText.make(entries: [makeEntry(name: "Living room")], now: now)
+
+        #expect(text.contains("Living room"))
+        #expect(text.contains("Route: Local network"))
+        #expect(text.contains("Round trip: 14 ms"))
+        #expect(text.contains("Verdict: Playable"))
+    }
+
+    @Test func anUnansweredCheckSaysNotMeasuredRatherThanZero() {
+        let text = ConnectionLogText.make(
+            entries: [makeEntry(name: "Den", result: .unreachable("The console did not answer."))],
+            now: now
+        )
+
+        #expect(text.contains("Round trip: not measured"))
+        #expect(text.contains("Verdict: Failed"))
+    }
+
+    @Test func theFirstFailedCheckIsNamedWithItsExplanation() {
+        let text = ConnectionLogText.make(
+            entries: [
+                makeEntry(
+                    name: "Den",
+                    result: .unreachable("The console did not answer."),
+                    firstFailedCheck: DiagnosticsCheck(
+                        name: "Console reachable",
+                        status: .failed,
+                        explanation: "No answer within 4 seconds."
+                    )
+                )
+            ],
+            now: now
+        )
+
+        #expect(text.contains("First failed check: Console reachable: No answer within 4 seconds."))
+    }
+
+    @Test func checksAreListedNewestFirstAsTheLogHoldsThem() {
+        let text = ConnectionLogText.make(
+            entries: [makeEntry(name: "Newest"), makeEntry(name: "Oldest")],
+            now: now
+        )
+
+        let newest = text.range(of: "Newest")
+        let oldest = text.range(of: "Oldest")
+        #expect(newest != nil && oldest != nil)
+        if let newest, let oldest {
+            #expect(newest.lowerBound < oldest.lowerBound)
+        }
+    }
+
+    @Test func theTextCarriesNoCredentialOrPairingKeyWord() {
+        let text = ConnectionLogText.make(entries: [makeEntry(name: "Living room")], now: now)
+
+        #expect(text.lowercased().contains("pairing key") == false)
+        #expect(text.lowercased().contains("credential") == false)
+    }
+}

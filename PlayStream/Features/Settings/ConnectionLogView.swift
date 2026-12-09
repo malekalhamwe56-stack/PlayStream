@@ -59,8 +59,27 @@ struct ConnectionLogView: View {
             .padding(.top, 8)
 
             Spacer(minLength: 0)
+
+            Menu {
+                ShareLink(item: shareText) {
+                    Label("Share as text", systemImage: "square.and.arrow.up")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Palette.textSecondary)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(Palette.card))
+                    .overlay(Circle().strokeBorder(Palette.border, lineWidth: 1))
+            }
+            .accessibilityLabel("More")
         }
         .padding(.top, 2)
+    }
+
+    /// The kept checks as the text the Share action hands out, newest first.
+    private var shareText: String {
+        ConnectionLogText.make(entries: log.entries)
     }
 
     // MARK: - Totals
