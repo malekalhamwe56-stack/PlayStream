@@ -46,7 +46,7 @@ struct PSNAccountTests {
     @Test func theScreenShowsOnlyTheEndOfTheIdentifier() {
         let account = PSNAccount(userID: "1234567890", signedInAt: Date())
 
-        #expect(account.maskedIdentifier == "•••• SQAAAAA")
+        #expect(account.maskedIdentifier == "•••• AAAA")
         #expect(account.maskedIdentifier.contains(account.userID) == false)
     }
 }
