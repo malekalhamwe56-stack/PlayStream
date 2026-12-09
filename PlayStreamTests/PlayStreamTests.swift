@@ -19,6 +19,22 @@ final class StubProbe: ConsoleProbing {
     }
 }
 
+final class StubStatusReader: ConsoleStatusProviding {
+    var isAvailable: Bool
+    var title: String?
+    private(set) var asked = 0
+
+    init(isAvailable: Bool = true, title: String? = nil) {
+        self.isAvailable = isAvailable
+        self.title = title
+    }
+
+    func status(for console: ConsoleProfile, timeout: TimeInterval) async -> ConsoleRunningStatus? {
+        asked += 1
+        return ConsoleRunningStatus(consoleID: console.id, title: title)
+    }
+}
+
 final class StubDiscovery: ConsoleDiscovering {
     var outcome: DiscoveryOutcome
 
@@ -41,6 +57,7 @@ struct DashboardViewModelTests {
             consoles: consoles,
             sessions: sessions,
             probe: StubProbe(result: .reachable(latency: 0.012)),
+            statusReader: StubStatusReader(title: "Astro's Playroom"),
             streamEngine: UnavailableStreamEngine()
         )
 
@@ -49,6 +66,8 @@ struct DashboardViewModelTests {
         #expect(model.quality == .excellent)
         #expect(model.latencyLabel == "12 ms")
         #expect(model.statusText == "Ready on your network")
+        #expect(model.runningTitle.state == .running("Astro's Playroom"))
+        #expect(model.runningTitle.isCurrent)
         #expect(model.activeConsole?.name == "Living room")
         #expect(model.playerConsole?.host == "192.168.1.42")
         #expect(model.connectMessage == nil)
@@ -64,6 +83,7 @@ struct DashboardViewModelTests {
             consoles: consoles,
             sessions: SessionStore(fileURL: TestFiles.storeURL()),
             probe: StubProbe(result: .unreachable("The console did not answer within 5 seconds.")),
+            statusReader: StubStatusReader(title: "Astro's Playroom"),
             streamEngine: UnavailableStreamEngine()
         )
 
@@ -72,6 +92,8 @@ struct DashboardViewModelTests {
         #expect(model.quality == .unknown)
         #expect(model.statusText == "Not responding")
         #expect(model.playerConsole == nil)
+        // A console that did not answer has nothing to say about what is open.
+        #expect(model.runningTitle.state == .unknown)
 
         let message = try #require(model.connectMessage)
         #expect(message.title == "Console not responding")
@@ -83,6 +105,7 @@ struct DashboardViewModelTests {
             consoles: ConsoleStore(fileURL: TestFiles.storeURL()),
             sessions: SessionStore(fileURL: TestFiles.storeURL()),
             probe: StubProbe(result: .reachable(latency: 0.010)),
+            statusReader: StubStatusReader(),
             streamEngine: UnavailableStreamEngine()
         )
 

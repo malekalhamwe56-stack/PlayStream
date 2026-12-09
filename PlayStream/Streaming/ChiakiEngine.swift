@@ -51,6 +51,16 @@ enum StreamEngineFactory {
         return UnavailableConsoleWaker()
         #endif
     }
+
+    /// What a console has open comes from the console's own status reply, which
+    /// chiaki-ng asks for.
+    static func makeStatusReader() -> ConsoleStatusProviding {
+        #if canImport(ChiakiKit)
+        return ChiakiConsoleStatusReader()
+        #else
+        return UnavailableConsoleStatusReader()
+        #endif
+    }
 }
 
 #if canImport(ChiakiKit)
@@ -672,6 +682,121 @@ struct ChiakiConsoleWaker: ConsoleWaking {
             )
         }
     }
+}
+
+// MARK: - What the console has open
+
+/// Asks one console for its status, which is where the game it has open is named.
+/// chiaki-ng's monitor polls the console directly, so no multicast entitlement is
+/// needed; it is stopped as soon as the first reply arrives, or when the wait runs
+/// out.
+struct ChiakiConsoleStatusReader: ConsoleStatusProviding {
+    var isAvailable: Bool { true }
+
+    func status(for console: ConsoleProfile, timeout: TimeInterval) async -> ConsoleRunningStatus? {
+        // The waiter is held by this call for as long as the console is asked, so
+        // chiaki's callback always finds it alive.
+        let waiter = StatusWaiter(consoleID: console.id)
+
+        let monitor: OpaquePointer? = console.host.withCString { host in
+            ck_host_monitor_start(host, statusCallback, Unmanaged.passUnretained(waiter).toOpaque())
+        }
+
+        guard let monitor else { return nil }
+        waiter.attach(monitor)
+
+        return await waiter.wait(timeout: timeout)
+    }
+}
+
+/// The console's first status reply, held until the task that asked for it takes
+/// it. The monitor is stopped off chiaki's own thread, because stopping it joins
+/// the thread the callback would be running on.
+private final class StatusWaiter {
+    private let consoleID: UUID
+    private let queue = DispatchQueue(label: "app.playstream.chiaki.status")
+    private var monitor: OpaquePointer?
+    private var waiting: CheckedContinuation<ConsoleRunningStatus?, Never>?
+    private var pending: ConsoleRunningStatus?
+    private var hasAnswered = false
+
+    init(consoleID: UUID) {
+        self.consoleID = consoleID
+    }
+
+    func attach(_ monitor: OpaquePointer) {
+        queue.sync {
+            self.monitor = monitor
+        }
+    }
+
+    func wait(timeout: TimeInterval) async -> ConsoleRunningStatus? {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                // A reply can arrive before the task asks for it, so it is kept.
+                if self.hasAnswered {
+                    continuation.resume(returning: self.pending)
+                    return
+                }
+
+                self.waiting = continuation
+                self.queue.asyncAfter(deadline: .now() + timeout) {
+                    self.finish(nil)
+                }
+            }
+        }
+    }
+
+    /// Called from chiaki's own thread with the console's status.
+    func receive(_ status: CKHostStatus) {
+        // A console that is not answering reports UNKNOWN, which is not a reply
+        // about what it has open.
+        guard status.state != CK_HOST_STATE_UNKNOWN else { return }
+
+        let title = Self.string(status.running_app_name)
+        finish(ConsoleRunningStatus(consoleID: consoleID, title: title))
+    }
+
+    private func finish(_ status: ConsoleRunningStatus?) {
+        var continuation: CheckedContinuation<ConsoleRunningStatus?, Never>?
+        var finishedMonitor: OpaquePointer?
+
+        queue.sync {
+            guard !hasAnswered else { return }
+            hasAnswered = true
+            pending = status
+            finishedMonitor = monitor
+            monitor = nil
+            continuation = waiting
+            waiting = nil
+        }
+
+        continuation?.resume(returning: status)
+
+        if let finishedMonitor {
+            DispatchQueue.global(qos: .utility).async {
+                ck_host_monitor_stop(finishedMonitor)
+            }
+        }
+    }
+
+    /// A C string from the bridge, and nil when the console named nothing.
+    private static func string(_ buffer: CKHostStatus) -> String? {
+        var field = buffer.running_app_name
+        let value = withUnsafeBytes(of: &field) { raw -> String in
+            let bytes = raw.prefix { $0 != 0 }
+            return String(decoding: bytes, as: UTF8.self)
+        }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
+/// chiaki's status callback, which reports once and releases the waiter.
+private func statusCallback(_ user: UnsafeMutableRawPointer?, _ status: UnsafePointer<CKHostStatus>?) {
+    guard let user, let status else { return }
+    let waiter = Unmanaged<StatusWaiter>.fromOpaque(user).takeUnretainedValue()
+    waiter.receive(status.pointee)
 }
 
 #endif

@@ -18,6 +18,8 @@ struct AppServices {
     let preferences: PreferencesStore
     let discovery: ConsoleDiscovering
     let probe: ConsoleProbing
+    /// What a console reports it has open, asked during a check.
+    let statusReader: ConsoleStatusProviding
     let pairingEngine: PairingEngineProviding
     let pairing: ConsolePairingService
     let streamEngine: StreamEngineProviding
@@ -72,6 +74,7 @@ struct AppServices {
             preferences: PreferencesStore(),
             discovery: SSDPDiscoveryService(),
             probe: probe,
+            statusReader: StreamEngineFactory.makeStatusReader(),
             pairingEngine: pairingEngine,
             pairing: ConsolePairingService(engine: pairingEngine),
             streamEngine: StreamEngineFactory.makeStreaming(),

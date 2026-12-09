@@ -53,6 +53,7 @@ final class DashboardViewModel: ObservableObject {
     private let consoleStore: ConsoleStore
     private let sessionStore: SessionStore
     private let probe: ConsoleProbing
+    private let statusReader: ConsoleStatusProviding
     private let streamEngine: StreamEngineProviding
     private let controllers: ControllerManager
     private let streamQuality: StreamQualityStore
@@ -67,10 +68,16 @@ final class DashboardViewModel: ObservableObject {
 
     @Published private(set) var route: ConsoleRoute = .unknown
 
+    /// The game the selected console reports it has open, read from the console's
+    /// own status reply during a check. Another console's title is never kept.
+    @Published private(set) var runningTitle: ConsoleRunningTitle = .unknown
+    private var runningTitleConsoleID: UUID?
+
     init(
         consoles: ConsoleStore = AppServices.live.consoles,
         sessions: SessionStore = AppServices.live.sessions,
         probe: ConsoleProbing = AppServices.live.probe,
+        statusReader: ConsoleStatusProviding = AppServices.live.statusReader,
         streamEngine: StreamEngineProviding = AppServices.live.streamEngine,
         controllers: ControllerManager = AppServices.live.controllers,
         streamQuality: StreamQualityStore = AppServices.live.streamQuality,
@@ -82,6 +89,7 @@ final class DashboardViewModel: ObservableObject {
         consoleStore = consoles
         sessionStore = sessions
         self.probe = probe
+        self.statusReader = statusReader
         self.streamEngine = streamEngine
         self.controllers = controllers
         self.streamQuality = streamQuality
@@ -260,8 +268,18 @@ final class DashboardViewModel: ObservableObject {
     func checkActiveConsole() {
         guard let console = activeConsole else {
             status = .unknown
+            runningTitle = .unknown
+            runningTitleConsoleID = nil
             return
         }
+
+        // A title belongs to the console that reported it, so switching consoles
+        // starts from nothing rather than from another console's game.
+        if runningTitleConsoleID != console.id {
+            runningTitle = .unknown
+            runningTitleConsoleID = console.id
+        }
+
         Task {
             await check(console)
         }
@@ -283,6 +301,16 @@ final class DashboardViewModel: ObservableObject {
             status = .unreachable(result.failureReason ?? "The console did not answer.")
         }
         writeWidgetStatus(for: console, result: result)
+
+        // What the console has open comes from the console itself, so it is only
+        // asked when it answered, and a silent console keeps the last title it
+        // reported rather than a guess.
+        let running = result.isReachable
+            ? await statusReader.status(for: console, timeout: connectionPolicy.probeTimeout)
+            : nil
+        guard activeConsole?.id == console.id else { return }
+        runningTitle = runningTitle.updated(with: running, answered: result.isReachable)
+        runningTitleConsoleID = console.id
 
         // Every check this iPhone runs is kept, with what it measured.
         connectionLog.record(

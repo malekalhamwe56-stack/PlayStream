@@ -42,6 +42,7 @@ Total: 108 Swift files, 1 Xcode project, 2 plists, 1 licence, 3 documents.
 | `SessionSortOrder.swift` | Newest first or longest first, remembered |
 | `SessionConsoleFilter.swift` | The console chips above the history |
 | `ConsoleHistory.swift` | One console's own sessions and totals |
+| `ConsoleRunningTitle.swift` | The game a console reports, and how it is presented |
 | `ConnectionLog.swift` | Every check the app ran, newest fifty, nothing secret |
 | `PlayTimeSummary.swift` | Play time per period, the comparison, the labels |
 | `PlayStreamBackup.swift` | The backup file format and its limits |
@@ -211,7 +212,8 @@ Total: 108 Swift files, 1 Xcode project, 2 plists, 1 licence, 3 documents.
 `ConsoleSwitcherTests`, `ConsoleSwitcherReorderTests`, `AppLockTests`,
 `SessionShareTests`, `ControllerPresetTests`, `PlayTimeGoalTests`,
 `ConsoleHistoryTests`, `SessionNoteTests`, `QuickActionTests`,
-`ConnectionLogTests`, `PSNSignInTests`, `ConsoleWakeTests`.
+`ConnectionLogTests`, `PSNSignInTests`, `ConsoleWakeTests`,
+`ConsoleRunningTitleTests`.
 
 `PlayStreamUITests/` holds the two launch tests the template ships with.
 

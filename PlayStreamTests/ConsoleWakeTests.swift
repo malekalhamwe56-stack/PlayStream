@@ -29,7 +29,7 @@ final class StubConsoleWaker: ConsoleWaking {
 }
 
 /// A probe that answers the way the test asks, without touching the network.
-final class StubProbe: ConsoleProbing {
+final class WakeProbeStub: ConsoleProbing {
     var results: [ProbeResult]
     private(set) var calls = 0
 
@@ -66,7 +66,7 @@ struct ConsoleWakeTests {
     private func service(
         store: KeychainPairingCredentialStore,
         waker: ConsoleWaking,
-        probe: ConsoleProbing = StubProbe(results: [.reachable(latency: 0.012)])
+        probe: ConsoleProbing = WakeProbeStub(results: [.reachable(latency: 0.012)])
     ) -> ConsoleWakeService {
         ConsoleWakeService(credentials: store, waker: waker, probe: probe, attempts: 2, interval: 0)
     }
@@ -140,7 +140,7 @@ struct ConsoleWakeTests {
     }
 
     @Test func aConsoleThatStaysSilentIsNotCalledStarted() async {
-        let probe = StubProbe(results: [.unreachable("The console did not answer.")])
+        let probe = WakeProbeStub(results: [.unreachable("The console did not answer.")])
         let wake = service(store: store(paired: true), waker: StubConsoleWaker(), probe: probe)
 
         let state = await wake.wake(console)
@@ -155,7 +155,7 @@ struct ConsoleWakeTests {
     }
 
     @Test func aConsoleThatComesUpOnTheSecondAskIsAnswered() async {
-        let probe = StubProbe(results: [
+        let probe = WakeProbeStub(results: [
             .unreachable("The console did not answer."),
             .reachable(latency: 0.030)
         ])

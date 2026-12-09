@@ -210,6 +210,8 @@ struct DashboardView: View {
                     .padding(.top, 2)
             }
 
+            runningRow
+
             lastPlayedRow(console)
 
             HStack(alignment: .center, spacing: 14) {
@@ -324,6 +326,58 @@ struct DashboardView: View {
             return "Last played: nothing played on this console yet. Open its history"
         }
         return "Last played \(record.title), \(record.whenLabel). Open this console's history"
+    }
+
+    /// What the console has open right now, read from its own status reply during
+    /// the connection check. A console that stopped answering keeps the last title
+    /// it reported, greyed out and dated rather than shown as current.
+    private var runningRow: some View {
+        let title = model.runningTitle
+        let isCurrent = title.isCurrent
+
+        return HStack(spacing: 12) {
+            Image(systemName: isCurrent ? "gamecontroller.fill" : "clock.arrow.circlepath")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(isCurrent ? Palette.accent : Palette.textTertiary)
+                .frame(width: 28, height: 28)
+                .background(
+                    Circle().fill(
+                        isCurrent ? Palette.accent.opacity(0.14) : Palette.well
+                    )
+                )
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("ON THE CONSOLE")
+                    .font(.system(size: 10, weight: .semibold))
+                    .tracking(1.4)
+                    .foregroundStyle(Palette.textSecondary)
+
+                Text(title.headline)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(isCurrent ? Palette.textPrimary : Palette.textTertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+
+                Text(title.caption)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.textTertiary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Palette.well)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(Palette.border, lineWidth: 1)
+        )
+        .accessibilityElement(children: .combine)
     }
 
     /// Wakes a console in standby with the registration it already holds. A
