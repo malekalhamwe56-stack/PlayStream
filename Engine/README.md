@@ -8,14 +8,14 @@ C library, built for iOS separately, and linked in as `ChiakiKit.xcframework`.
 
 ```sh
 brew install cmake ninja
-Scripts/build-engine.sh            # device and simulator
-SLICES=sim Scripts/build-engine.sh # simulator only
+bash Scripts/build-engine.sh            # device and simulator
+SLICES=sim bash Scripts/build-engine.sh # simulator only
 ```
 
-The result is `Frameworks/ChiakiKit.xcframework`. Add it to the PlayStream target
-once (Xcode › the target › General › Frameworks, Libraries, and Embedded Content),
-and the app streams: `Streaming/ChiakiEngine.swift` compiles against it, and the
-engine it hands the player is a real one.
+The result is `Frameworks/ChiakiKit.xcframework`, and the app's target links it
+through `Frameworks/Package.swift`, so nothing has to be added to the project by
+hand. The library the app is built with is kept in the repository, put there by the
+job in `.github/workflows/build-engine.yml`; building the app is enough.
 
 Without that file the app still builds and runs. Every streaming screen then says
 plainly that this build was made without the engine library, which is what the
@@ -40,7 +40,8 @@ is credited in `THIRD-PARTY-NOTICES.md`.
 
 ## What still has to happen before a console streams
 
-1. Build the library and add the xcframework to the target (above).
+1. Build the library (above). The app's target links it through
+   `Frameworks/Package.swift`, so a build after that has the engine in it.
 2. **Pairing.** chiaki-ng's registration handshake needs the account identifier that
    comes from a PlayStation Network sign-in. PlayStream does not sign in to PSN, so
    there is no registration key to connect with yet. Until that exists, the engine

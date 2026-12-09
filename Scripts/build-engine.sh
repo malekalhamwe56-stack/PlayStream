@@ -2,12 +2,13 @@
 #
 # Builds the console engine: chiaki-ng compiled for iOS as ChiakiKit.xcframework.
 #
-#   Scripts/build-engine.sh            # device and simulator slices
-#   SLICES=sim Scripts/build-engine.sh # simulator only (quick check)
+#   bash Scripts/build-engine.sh            # device and simulator slices
+#   SLICES=sim bash Scripts/build-engine.sh # simulator only (quick check)
 #
-# The result is Frameworks/ChiakiKit.xcframework. Add that file to the PlayStream
-# target once (Xcode › General › Frameworks, Libraries, and Embedded Content), and
-# Streaming/ChiakiEngine.swift compiles against it instead of the "no engine" path.
+# The result is Frameworks/ChiakiKit.xcframework, which the app's target links
+# through Frameworks/Package.swift, so Streaming/ChiakiEngine.swift compiles
+# against the engine here instead of the "no engine" path. Building the app after
+# this is all that is left.
 #
 # Where this comes from: the iOS build of chiaki-ng's library, its two dependencies
 # and the small C bridge (ck_bridge) are the work of the iPlay5 project, which is
@@ -52,4 +53,4 @@ cp -R "$BUILT" "$OUT/ChiakiKit.xcframework"
 
 echo
 echo "Built $OUT/ChiakiKit.xcframework"
-echo "Add it to the PlayStream target in Xcode, then build the app."
+echo "Build the app: the target links it through Frameworks/Package.swift."

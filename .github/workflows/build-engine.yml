@@ -33,7 +33,7 @@ jobs:
 
     steps:
       - name: Check out the repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Check the tools the build needs
         run: |
@@ -43,7 +43,7 @@ jobs:
           xcodebuild -version
 
       - name: Build the engine library
-        run: Scripts/build-engine.sh
+        run: bash Scripts/build-engine.sh
         env:
           SLICES: ios sim
           CONFIG: Release

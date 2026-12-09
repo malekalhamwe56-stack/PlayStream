@@ -36,10 +36,13 @@ is built for iOS from its own source and linked in as `ChiakiKit.xcframework`.
 
 ```sh
 brew install cmake ninja
-Scripts/build-engine.sh
+bash Scripts/build-engine.sh
 ```
 
-Then add `Frameworks/ChiakiKit.xcframework` to the PlayStream target once. A build
-without it still runs, and its streaming screens say plainly that the engine library
-is not in the build rather than pretending to stream. [Engine/README.md](Engine/README.md)
-covers what the library is made of and what is still needed before a console streams.
+The library the app was built with is in `Frameworks/ChiakiKit.xcframework`, put
+there by the job in `.github/workflows/build-engine.yml`, and the app's target
+links it through `Frameworks/Package.swift`, so building the app is enough. A
+checkout without the library builds the app's streaming screens as saying plainly
+that the engine library is not in the build, and `bash Scripts/build-engine.sh`
+puts it back. [Engine/README.md](Engine/README.md) covers what the library is made
+of and what is still needed before a console streams.
