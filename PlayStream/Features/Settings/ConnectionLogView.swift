@@ -11,6 +11,26 @@ struct ConnectionLogView: View {
     @EnvironmentObject private var log: ConnectionLogStore
     @Environment(\.dismiss) private var dismiss
 
+    /// The console the list is narrowed to, or nothing for every console. It
+    /// lasts while the screen is open and never changes a kept check.
+    @State private var consoleFilter: String?
+
+    /// The consoles the log holds, with All first. A console with no check in the
+    /// log is not offered.
+    private var consoleOptions: [SessionConsoleOption] {
+        ConnectionLogFilter.options(for: log.entries)
+    }
+
+    private var filterSelection: String? {
+        ConnectionLogFilter.resolved(consoleFilter, options: consoleOptions)
+    }
+
+    /// What the list shows: the kept checks, newest first, narrowed to one
+    /// console.
+    private var visibleEntries: [ConnectionLogEntry] {
+        ConnectionLogFilter.apply(filterSelection, to: log.entries)
+    }
+
     var body: some View {
         ZStack {
             AppBackground()
@@ -19,6 +39,9 @@ struct ConnectionLogView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     header
                     totalsCard
+                    if consoleOptions.count > 1 {
+                        consoleChips
+                    }
                     checksSection
                 }
                 .padding(.horizontal, 20)
@@ -130,6 +153,55 @@ struct ConnectionLogView: View {
             .frame(width: 1, height: 62)
     }
 
+    // MARK: - Filter
+
+    /// The consoles the log holds, with All first, so the list can be narrowed to
+    /// one console. The log behind it keeps every check.
+    private var consoleChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(consoleOptions) { option in
+                    let isSelected = option.isAll
+                        ? filterSelection == nil
+                        : filterSelection == option.consoleName
+
+                    Button {
+                        consoleFilter = option.isAll ? nil : option.consoleName
+                    } label: {
+                        Text(option.title)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(isSelected ? Palette.textPrimary : Palette.textSecondary)
+                            .lineLimit(1)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(
+                                Capsule(style: .continuous)
+                                    .fill(
+                                        isSelected
+                                            ? Palette.accent.opacity(0.24)
+                                            : Palette.well
+                                    )
+                            )
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(
+                                        isSelected
+                                            ? Palette.accent.opacity(0.6)
+                                            : Palette.border,
+                                        lineWidth: 1
+                                    )
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(
+                        option.isAll ? "Show every console" : "Only \(option.consoleName)"
+                    )
+                }
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
     // MARK: - Checks
 
     private var checksSection: some View {
@@ -146,7 +218,7 @@ struct ConnectionLogView: View {
                     message: "A check runs from the dashboard and from Console Details. Each one is kept here with what it measured."
                 )
             } else {
-                ForEach(log.entries) { entry in
+                ForEach(visibleEntries) { entry in
                     row(entry)
                         .contextMenu {
                             Button("Clear this check", role: .destructive) {

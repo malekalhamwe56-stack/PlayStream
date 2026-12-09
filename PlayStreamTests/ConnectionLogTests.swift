@@ -297,3 +297,80 @@ struct ConnectionLogTextTests {
         #expect(text.lowercased().contains("credential") == false)
     }
 }
+
+struct ConnectionLogFilterTests {
+    private let now = Date()
+
+    private func entry(_ name: String, secondsAgo: TimeInterval) -> ConnectionLogEntry {
+        ConnectionLogEntry.make(
+            consoleName: name,
+            route: .localNetwork,
+            result: .reachable(latency: 0.014),
+            now: now.addingTimeInterval(-secondsAgo)
+        )
+    }
+
+    @Test func allComesFirstAndEachConsoleIsOfferedOnce() {
+        let options = ConnectionLogFilter.options(for: [
+            entry("Living room", secondsAgo: 10),
+            entry("Living room", secondsAgo: 20),
+            entry("Den", secondsAgo: 30)
+        ])
+
+        #expect(options.first?.isAll == true)
+        #expect(options.first?.title == "All")
+        #expect(options.map(\.consoleName) == ["All", "Living room", "Den"])
+    }
+
+    @Test func chipsFollowTheNewestCheckEachConsoleHas() {
+        let options = ConnectionLogFilter.options(for: [
+            entry("Den", secondsAgo: 600),
+            entry("Living room", secondsAgo: 60),
+            entry("Den", secondsAgo: 5)
+        ])
+
+        #expect(options.map(\.consoleName) == ["All", "Den", "Living room"])
+    }
+
+    @Test func aConsoleWithNoCheckInTheLogIsNotOffered() {
+        let options = ConnectionLogFilter.options(for: [entry("Den", secondsAgo: 10)])
+
+        #expect(options.map(\.consoleName) == ["All", "Den"])
+        #expect(options.contains { $0.consoleName == "Living room" } == false)
+    }
+
+    @Test func aConsoleWhoseLastCheckWasClearedFallsBackToEveryConsole() {
+        let options = ConnectionLogFilter.options(for: [entry("Den", secondsAgo: 10)])
+
+        #expect(ConnectionLogFilter.resolved("Living room", options: options) == nil)
+        #expect(ConnectionLogFilter.resolved("Den", options: options) == "Den")
+        #expect(ConnectionLogFilter.resolved(nil, options: options) == nil)
+    }
+
+    @Test func filteringKeepsTheNewestFirstOrderAndOnlyLimitsTheList() {
+        let entries = [
+            entry("Den", secondsAgo: 10),
+            entry("Living room", secondsAgo: 20),
+            entry("Den", secondsAgo: 30)
+        ]
+
+        let filtered = ConnectionLogFilter.apply("Den", to: entries)
+
+        #expect(filtered.map(\.consoleName) == ["Den", "Den"])
+        #expect(filtered.map(\.ranAt) == [entries[0].ranAt, entries[2].ranAt])
+        #expect(ConnectionLogFilter.apply(nil, to: entries).count == 3)
+    }
+
+    @Test func narrowingTheListLeavesTheKeptChecksAlone() {
+        let defaults = UserDefaults(suiteName: "connection-log-filter-\(UUID().uuidString)")!
+        let log = ConnectionLogStore(defaults: defaults)
+        log.record(entry("Den", secondsAgo: 10))
+        log.record(entry("Living room", secondsAgo: 20))
+
+        #expect(ConnectionLogFilter.apply("Den", to: log.entries).count == 1)
+        #expect(log.entries.count == 2)
+
+        log.clearAll()
+        #expect(log.entries.isEmpty)
+    }
+}
