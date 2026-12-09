@@ -66,6 +66,7 @@ Total: 108 Swift files, 1 Xcode project, 2 plists, 1 licence, 3 documents.
 | `AudioSettingsStore.swift` | The audio settings |
 | `AppPreferencesStore.swift` | The app's own preferences |
 | `ConsolePairingService.swift` | Pairing state per console |
+| `PSNAccountService.swift` | The PlayStation Network account and its sign-in |
 | `ConsoleStatusWidget.swift` | The shared container the widgets read |
 | `RecentSessionsWidgetSync.swift` | Keeps the sessions widget in step |
 | `BackupService.swift` | Export, plan and import a backup |
@@ -76,6 +77,7 @@ Total: 108 Swift files, 1 Xcode project, 2 plists, 1 licence, 3 documents.
 | --- | --- |
 | `KeychainSecretStore.swift` | Keychain reads and writes, this device only |
 | `PairingCredentialStore.swift` | Where a console's registration lives |
+| `PSNAccount.swift` | The account identifier, in the Keychain, and its sign-in errors |
 | `AppLock.swift` | Face ID or passcode, and the gate the app opens behind |
 
 ## Networking — `PlayStream/Networking/`
@@ -86,6 +88,7 @@ Total: 108 Swift files, 1 Xcode project, 2 plists, 1 licence, 3 documents.
 | `SSDPParser.swift` | Reads the replies |
 | `DIALDescriptionClient.swift` | Asks a console what it is |
 | `ConsoleProbe.swift` | TCP probe of the Remote Play port, with latency |
+| `PSNSignInService.swift` | Sony's sign-in, and the code that becomes the account id |
 | `NetworkAddress.swift` | IPv4 parsing and checking |
 | `ConnectionPolicy.swift` | Timeouts and retries for each route |
 | `RouteMonitor.swift` | Follows whether the console is on this network |
@@ -175,6 +178,7 @@ Total: 108 Swift files, 1 Xcode project, 2 plists, 1 licence, 3 documents.
 | `Settings/PreferencesView.swift` | Preferences and the app lock |
 | `Settings/BackupView.swift` | Back up and restore |
 | `Settings/AboutView.swift` | About, privacy and licences |
+| `Settings/PSNSignInView.swift` | Sony's sign-in page, in the app |
 
 ## Utilities and resources
 
