@@ -16,8 +16,17 @@ struct DiagnosticsCheck: Identifiable, Equatable {
     let name: String
     var status: Status
     var explanation: String
+    /// How long the check took from start to answer, or gave up at, timed by the
+    /// same clock the check runs on. Nil for a check that was skipped, so it
+    /// reads as "not measured" rather than as a zero.
+    var duration: TimeInterval? = nil
 
     var id: String { name }
+
+    /// "34 ms", or "not measured" when the check never ran.
+    var durationLabel: String {
+        DiagnosticsReport.milliseconds(duration)
+    }
 }
 
 struct DiagnosticsRunResult: Equatable {
@@ -60,25 +69,31 @@ struct DiagnosticsRunner: DiagnosticsRunning {
             return DiagnosticsRunResult(checks: checks)
         }
 
+        let started = Date()
         let result = await probe.probe(
             host: console.host,
             port: console.remotePlayPort,
             timeout: 4
         )
+        // The reachability check and the port check are both answered by this one
+        // probe, so both are timed by it rather than by a stopwatch of their own.
+        let duration = Date().timeIntervalSince(started)
 
         if result.isReachable, let latency = result.latency {
             checks.append(
                 DiagnosticsCheck(
                     name: "Console reachable",
                     status: .passed,
-                    explanation: "\(console.addressLabel) answered in \(Int((latency * 1000).rounded())) ms."
+                    explanation: "\(console.addressLabel) answered in \(Int((latency * 1000).rounded())) ms.",
+                    duration: duration
                 )
             )
             checks.append(
                 DiagnosticsCheck(
                     name: "Streaming port",
                     status: .passed,
-                    explanation: "Port \(console.remotePlayPort) accepted a connection."
+                    explanation: "Port \(console.remotePlayPort) accepted a connection.",
+                    duration: duration
                 )
             )
         } else {
@@ -87,7 +102,8 @@ struct DiagnosticsRunner: DiagnosticsRunning {
                 DiagnosticsCheck(
                     name: "Console reachable",
                     status: .failed,
-                    explanation: reason
+                    explanation: reason,
+                    duration: duration
                 )
             )
             checks.append(
@@ -106,7 +122,9 @@ struct DiagnosticsRunner: DiagnosticsRunning {
     // MARK: - Individual checks
 
     private func localNetworkCheck() async -> DiagnosticsCheck {
+        let started = Date()
         let outcome = await discovery.scan(duration: 4)
+        let duration = Date().timeIntervalSince(started)
 
         if !outcome.consoles.isEmpty {
             let count = outcome.consoles.count
@@ -115,7 +133,8 @@ struct DiagnosticsRunner: DiagnosticsRunning {
                 status: .passed,
                 explanation: count == 1
                     ? "The discovery search reached 1 device on this network."
-                    : "The discovery search reached \(count) devices on this network."
+                    : "The discovery search reached \(count) devices on this network.",
+                duration: duration
             )
         }
 
@@ -123,14 +142,16 @@ struct DiagnosticsRunner: DiagnosticsRunning {
             return DiagnosticsCheck(
                 name: "Local network access",
                 status: .failed,
-                explanation: message
+                explanation: message,
+                duration: duration
             )
         }
 
         return DiagnosticsCheck(
             name: "Local network access",
             status: .skipped,
-            explanation: "The search ran and nothing answered, so access could not be confirmed. iOS gives an app no way to read the permission itself."
+            explanation: "The search ran and nothing answered, so access could not be confirmed. iOS gives an app no way to read the permission itself.",
+            duration: duration
         )
     }
 

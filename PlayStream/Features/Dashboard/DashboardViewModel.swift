@@ -295,6 +295,9 @@ final class DashboardViewModel: ObservableObject {
     /// longer to answer than one on this network.
     func check(_ console: ConsoleProfile) async {
         status = .checking
+        // The check is timed from the moment it starts until the console has
+        // answered, by the same clock the probe runs on.
+        let started = Date()
         let result = await probe.probe(
             host: console.host,
             port: console.remotePlayPort,
@@ -319,12 +322,14 @@ final class DashboardViewModel: ObservableObject {
         reportedDetails = reportedDetails.updated(with: running, answered: result.isReachable)
         runningTitleConsoleID = console.id
 
-        // Every check this iPhone runs is kept, with what it measured.
+        // Every check this iPhone runs is kept, with what it measured and how
+        // long it took to get its answer.
         connectionLog.record(
             ConnectionLogEntry.make(
                 consoleName: console.name,
                 route: inspector.route(to: console.host),
-                result: result
+                result: result,
+                duration: Date().timeIntervalSince(started)
             )
         )
     }

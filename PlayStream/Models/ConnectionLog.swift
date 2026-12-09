@@ -34,6 +34,10 @@ struct ConnectionLogEntry: Identifiable, Codable, Equatable {
     var isRemote: Bool
     /// Nil when the console did not answer, so nothing reads as a zero.
     var roundTrip: TimeInterval?
+    /// How long the check took from start to answer, or gave up at, timed by the
+    /// same clock the check already runs on. Nil for a check saved before the log
+    /// timed it, so nothing reads as a zero.
+    var duration: TimeInterval?
     /// The first check that failed, with what it said, when a full test found one.
     var failure: String?
 
@@ -44,6 +48,11 @@ struct ConnectionLogEntry: Identifiable, Codable, Equatable {
         return "\(Int((roundTrip * 1000).rounded())) ms"
     }
 
+    /// "34 ms", or "not measured" when the check was never timed.
+    var durationLabel: String {
+        DiagnosticsReport.milliseconds(duration)
+    }
+
     /// "Today, 20:42", the day and time the check ran.
     func whenLabel(at date: Date = Date(), calendar: Calendar = .current) -> String {
         let time = Self.timeFormatter.string(from: ranAt)
@@ -52,15 +61,17 @@ struct ConnectionLogEntry: Identifiable, Codable, Equatable {
         return Self.dayTimeFormatter.string(from: ranAt)
     }
 
-    /// "Today, 20:42 · Local network · 14 ms", the line under the console name.
+    /// "Today, 20:42 · Local network · 14 ms · took 34 ms", the line under the
+    /// console name.
     func detailLine(at date: Date = Date(), calendar: Calendar = .current) -> String {
-        "\(whenLabel(at: date, calendar: calendar)) · \(routeLabel) · \(roundTripLabel)"
+        "\(whenLabel(at: date, calendar: calendar)) · \(routeLabel) · \(roundTripLabel) · took \(durationLabel)"
     }
 
     static func make(
         consoleName: String,
         route: ConsoleRoute,
         result: ProbeResult,
+        duration: TimeInterval? = nil,
         firstFailedCheck: DiagnosticsCheck? = nil,
         now: Date = Date()
     ) -> ConnectionLogEntry {
@@ -82,6 +93,7 @@ struct ConnectionLogEntry: Identifiable, Codable, Equatable {
             routeLabel: route == .unknown ? "Route unknown" : route.title,
             isRemote: route == .remoteNetwork,
             roundTrip: result.latency,
+            duration: duration,
             failure: failure,
             verdict: verdict
         )

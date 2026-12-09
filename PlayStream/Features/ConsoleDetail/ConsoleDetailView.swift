@@ -526,6 +526,9 @@ struct ConsoleDetailView: View {
 
     private func check(_ profile: ConsoleProfile) async {
         probeState = .checking
+        // The check is timed from the moment it starts until the console has
+        // answered, by the same clock the probe runs on.
+        let started = Date()
         let result = await AppServices.live.probe.probe(
             host: profile.host,
             port: profile.remotePlayPort,
@@ -544,12 +547,14 @@ struct ConsoleDetailView: View {
             : nil
         reported = reported.updated(with: status, answered: result.isReachable)
 
-        // The check is kept in the log, with the route it went by.
+        // The check is kept in the log, with the route it went by and how long it
+        // took to get its answer.
         AppServices.live.connectionLog.record(
             ConnectionLogEntry.make(
                 consoleName: profile.name,
                 route: inspector.route(to: profile.host),
-                result: result
+                result: result,
+                duration: Date().timeIntervalSince(started)
             )
         )
     }

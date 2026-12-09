@@ -277,10 +277,17 @@ struct DiagnosticsView: View {
 
             Spacer(minLength: 6)
 
-            Text(DiagnosticsReport.statusLabel(check.status))
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .foregroundStyle(checkTint(check.status))
-                .padding(.top, 2)
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(DiagnosticsReport.statusLabel(check.status))
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(checkTint(check.status))
+
+                Text(check.durationLabel)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(Palette.textTertiary)
+                    .lineLimit(1)
+            }
+            .padding(.top, 2)
         }
         .accessibilityElement(children: .combine)
     }

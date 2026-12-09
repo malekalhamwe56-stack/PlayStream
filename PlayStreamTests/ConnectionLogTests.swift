@@ -14,12 +14,14 @@ struct ConnectionLogEntryTests {
     private func makeEntry(
         route: ConsoleRoute = .localNetwork,
         result: ProbeResult = .reachable(latency: 0.014),
+        duration: TimeInterval? = nil,
         firstFailedCheck: DiagnosticsCheck? = nil
     ) -> ConnectionLogEntry {
         ConnectionLogEntry.make(
             consoleName: "Living room",
             route: route,
             result: result,
+            duration: duration,
             firstFailedCheck: firstFailedCheck,
             now: now
         )
@@ -63,7 +65,42 @@ struct ConnectionLogEntryTests {
         let entry = makeEntry()
 
         #expect(entry.whenLabel(at: now, calendar: calendar).hasPrefix("Today"))
-        #expect(entry.detailLine(at: now, calendar: calendar).hasSuffix(" · Local network · 14 ms"))
+        #expect(entry.detailLine(at: now, calendar: calendar).hasSuffix(" · Local network · 14 ms · took not measured"))
+    }
+
+    @Test func theCheckSaysHowLongItTookToGetItsAnswer() {
+        let entry = makeEntry(duration: 0.034)
+
+        #expect(entry.duration == 0.034)
+        #expect(entry.durationLabel == "34 ms")
+        #expect(entry.detailLine(at: now, calendar: calendar).hasSuffix(" · took 34 ms"))
+    }
+
+    @Test func aCheckThatWasNeverTimedSaysNotMeasuredRatherThanZero() {
+        let entry = makeEntry(result: .unreachable("The console did not answer."))
+
+        #expect(entry.duration == nil)
+        #expect(entry.durationLabel == "not measured")
+    }
+
+    @Test func aCheckSavedBeforeTheLogTimedItStillReads() throws {
+        let json = """
+        {
+          "id": "\(UUID().uuidString)",
+          "consoleName": "Living room",
+          "ranAt": "2026-01-01T10:00:00Z",
+          "routeLabel": "Local network",
+          "isRemote": false,
+          "verdict": "playable"
+        }
+        """
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+
+        let entry = try decoder.decode(ConnectionLogEntry.self, from: Data(json.utf8))
+
+        #expect(entry.duration == nil)
+        #expect(entry.durationLabel == "not measured")
     }
 
     @Test func aFailedCheckSaysWhatItFound() {

@@ -345,6 +345,49 @@ struct DiagnosticsRunnerTests {
         #expect(result.checks[1].status == .skipped)
         #expect(result.checks.count == 4)
     }
+
+    @Test func eachCheckThatRanIsTimedAndASkippedOneIsNot() async {
+        let runner = DiagnosticsRunner(
+            discovery: StubDiscovery(
+                outcome: DiscoveryOutcome(
+                    consoles: [
+                        DiscoveredConsole(
+                            host: "192.168.1.42",
+                            remotePlayPort: 9295,
+                            model: .playStation5,
+                            reportedName: nil,
+                            server: nil,
+                            locationURL: nil,
+                            lastSeen: Date()
+                        )
+                    ]
+                )
+            ),
+            probe: StubProbe(result: .reachable(latency: 0.012))
+        )
+
+        let result = await runner.run(console: console)
+
+        #expect(result.checks[0].duration != nil)
+        #expect(result.checks[1].duration != nil)
+        #expect(result.checks[2].duration != nil)
+        #expect(result.checks[3].duration == nil)
+        #expect(result.checks[1].durationLabel.hasSuffix(" ms"))
+        #expect(result.checks[3].durationLabel == "not measured")
+    }
+
+    @Test func aFailedCheckSaysTheTimeItGaveUpAt() async {
+        let runner = DiagnosticsRunner(
+            discovery: StubDiscovery(outcome: DiscoveryOutcome()),
+            probe: StubProbe(result: .unreachable("The console did not answer within 4 seconds."))
+        )
+
+        let result = await runner.run(console: console)
+
+        #expect(result.checks[1].status == .failed)
+        #expect(result.checks[1].duration != nil)
+        #expect(result.checks[1].durationLabel != "not measured")
+    }
 }
 
 

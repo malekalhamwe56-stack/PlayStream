@@ -160,11 +160,12 @@ final class DiagnosticsViewModel: ObservableObject {
         isRunningTests = true
         defer { isRunningTests = false }
 
+        let started = Date()
         let result = await runner.run(console: console)
         checks = result.checks
 
         // The full test is one check the log keeps, together with the first
-        // check that failed and what it said.
+        // check that failed, what it said and how long the test took.
         if let console {
             let failed = result.checks.first { $0.status == .failed }
             connectionLog.record(
@@ -176,6 +177,7 @@ final class DiagnosticsViewModel: ObservableObject {
                         latency: latest,
                         failureReason: failed?.explanation
                     ),
+                    duration: Date().timeIntervalSince(started),
                     firstFailedCheck: failed
                 )
             )
